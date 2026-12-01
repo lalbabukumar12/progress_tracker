@@ -1,43 +1,38 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { API_BASE_URL } from '../config/api';
+import { useCachedQuery } from '../utils/useCachedQuery';
+import { TableSkeleton } from '../components/SkeletonLoader';
+
+const PAGE_SIZE = 25;
 
 export default function Leaderboard() {
-  const [students, setStudents] = useState([]);
-  const [monthlyData, setMonthlyData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const { data: queryData, loading, error } = useCachedQuery('leaderboard:data', async () => {
+    const [studentsRes, monthlyRes] = await Promise.all([
+      fetch(`${API_BASE_URL}/api/leaderboard`),
+      fetch(`${API_BASE_URL}/api/monthly-top-performers`).catch(() => null),
+    ]);
+
+    if (!studentsRes.ok) throw new Error(`Failed to load leaderboard data (Status: ${studentsRes.status})`);
+    const studentsData = await studentsRes.json();
+    const monthlyData = monthlyRes && monthlyRes.ok ? await monthlyRes.json() : null;
+
+    return {
+      students: Array.isArray(studentsData) ? studentsData : studentsData.students || [],
+      monthlyData,
+    };
+  });
+
+  const students = queryData?.students || [];
+  const monthlyData = queryData?.monthlyData || null;
   const [selectedCollege, setSelectedCollege] = useState('ALL');
   const [sortField, setSortField] = useState('compositeScore');
   const [sortOrder, setSortOrder] = useState('desc'); // 'asc' | 'desc'
-
-  const fetchLeaderboardData = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [studentsRes, monthlyRes] = await Promise.all([
-        fetch(`${API_BASE_URL}/api/students`),
-        fetch(`${API_BASE_URL}/api/monthly-top-performers`).catch(() => null),
-      ]);
-
-      if (!studentsRes.ok) throw new Error(`Failed to load leaderboard data (Status: ${studentsRes.status})`);
-      const studentsData = await studentsRes.json();
-      setStudents(studentsData);
-
-      if (monthlyRes && monthlyRes.ok) {
-        const mData = await monthlyRes.json();
-        setMonthlyData(mData);
-      }
-    } catch (err) {
-      setError(err.message || 'Error fetching leaderboard');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [page, setPage] = useState(1);
 
   useEffect(() => {
-    fetchLeaderboardData();
-  }, []);
+    setPage(1);
+  }, [selectedCollege, sortField, sortOrder]);
 
   // Compute composite score & normalized numbers for each student
   const processedStudents = useMemo(() => {
@@ -111,6 +106,12 @@ export default function Leaderboard() {
     return result;
   }, [processedStudents, selectedCollege, sortField, sortOrder]);
 
+  const totalPages = Math.max(1, Math.ceil(filteredAndSortedStudents.length / PAGE_SIZE));
+  const paginatedStudents = useMemo(() => {
+    const start = (page - 1) * PAGE_SIZE;
+    return filteredAndSortedStudents.slice(start, start + PAGE_SIZE);
+  }, [filteredAndSortedStudents, page]);
+
   const handleSort = (field) => {
     if (sortField === field) {
       setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
@@ -166,7 +167,7 @@ export default function Leaderboard() {
               <div>
                 <h2 className="text-xl font-bold text-[#2B2438] flex items-center gap-2">
                   Monthly Top Performer Spotlight
-                  <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#E8DEFB] text-[#7C4DFF] border border-[#C9B6F0] font-mono">
+                  <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-sky-500/20 text-sky-400 border border-sky-400/30 font-mono">
                     {monthlyData.month}
                   </span>
                 </h2>
@@ -178,14 +179,14 @@ export default function Leaderboard() {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Top Performer Card */}
             {monthlyData.topPerformers?.[0] && (
-              <div className="relative group bg-[#FAF8FE] hover:bg-[#F3EFFB] border border-[#E0D4F7] hover:border-[#7C4DFF] rounded-2xl p-6 transition-all duration-300 shadow-sm">
+              <div className="relative group bg-[#FAF8FE] hover:bg-[#F3EFFB] border border-[#E0D4F7] hover:border-sky-400 rounded-2xl p-6 transition-all duration-300 shadow-sm">
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex items-center gap-4">
-                    <div className="w-14 h-14 rounded-2xl bg-[#7C4DFF] text-white flex items-center justify-center font-extrabold text-xl shadow-md shadow-[#7C4DFF]/25">
+                    <div className="w-14 h-14 rounded-2xl bg-sky-500 text-white flex items-center justify-center font-extrabold text-xl shadow-md shadow-sky-500/25">
                       #1
                     </div>
                     <div>
-                      <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#E8DEFB] border border-[#C9B6F0] text-[11px] font-bold text-[#7C4DFF] uppercase tracking-wider mb-1">
+                      <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/30 text-[11px] font-bold text-sky-400 uppercase tracking-wider mb-1">
                         Top Performer
                       </div>
                       <h3 className="text-lg font-bold text-[#2B2438] group-hover:text-[#7C4DFF] transition-colors">
@@ -218,7 +219,7 @@ export default function Leaderboard() {
                         to={`/dashboard/${p._id}`}
                         className={`px-2.5 py-1 rounded-xl text-xs flex items-center gap-1.5 transition-colors ${
                           idx === 0
-                            ? 'bg-[#E8DEFB] text-[#7C4DFF] border border-[#C9B6F0] font-bold'
+                            ? 'bg-sky-500/20 text-sky-400 border border-sky-400/40 font-bold'
                             : 'bg-white hover:bg-[#FAF8FE] text-[#2B2438] border border-[#E0D4F7]'
                         }`}
                       >
@@ -294,15 +295,12 @@ export default function Leaderboard() {
       {/* Leaderboard Table */}
       <div className="bg-white border border-[#E0D4F7] rounded-2xl shadow-sm overflow-hidden">
         {loading ? (
-          <div className="p-12 text-center text-[#8A7FA3] space-y-3">
-            <div className="w-8 h-8 border-2 border-[#7C4DFF] border-t-transparent rounded-full animate-spin mx-auto" />
-            <div>Computing leaderboard standings...</div>
-          </div>
+          <TableSkeleton rows={6} />
         ) : error ? (
           <div className="p-8 text-center text-[#E74C3C] text-sm">{error}</div>
         ) : filteredAndSortedStudents.length === 0 ? (
           <div className="p-12 text-center text-[#8A7FA3] text-sm">
-            No student records found matching filter.
+            No students yet
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -361,39 +359,39 @@ export default function Leaderboard() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E0D4F7]/60 font-medium">
-                {filteredAndSortedStudents.map((student, index) => {
-                  const rankNum = index + 1;
+                {paginatedStudents.map((student, index) => {
+                  const rankNum = (page - 1) * PAGE_SIZE + index + 1;
                   const isGold = rankNum === 1;
                   const isSilver = rankNum === 2;
                   const isBronze = rankNum === 3;
 
-                  let rowBg = 'hover:bg-[#FAF8FE] transition-colors';
-                  if (isGold) rowBg = 'bg-[#E8DEFB]/60 hover:bg-[#E8DEFB]/80 border-l-4 border-l-[#7C4DFF] transition-colors';
-                  if (isSilver) rowBg = 'bg-[#E8DEFB]/35 hover:bg-[#E8DEFB]/55 border-l-4 border-l-[#8E5CF7] transition-colors';
-                  if (isBronze) rowBg = 'bg-[#E8DEFB]/20 hover:bg-[#E8DEFB]/40 border-l-4 border-l-[#A78BFA] transition-colors';
+                  let rowBg = 'hover:bg-sky-500/10 transition-colors';
+                  if (isGold) rowBg = 'bg-sky-500/20 hover:bg-sky-500/30 border-l-4 border-l-sky-400 transition-colors';
+                  if (isSilver) rowBg = 'bg-sky-500/12 hover:bg-sky-500/20 border-l-4 border-l-sky-300 transition-colors';
+                  if (isBronze) rowBg = 'bg-sky-500/8 hover:bg-sky-500/15 border-l-4 border-l-sky-200 transition-colors';
 
                   return (
                     <tr key={student._id} className={rowBg}>
                       {/* Rank Column */}
                       <td className="py-4 px-6 font-mono text-sm">
-                        {isGold && <span className="inline-flex items-center px-2 py-0.5 rounded bg-[#7C4DFF]/15 text-[#7C4DFF] font-extrabold border border-[#7C4DFF]/40">#1</span>}
-                        {isSilver && <span className="inline-flex items-center px-2 py-0.5 rounded bg-[#8E5CF7]/15 text-[#8E5CF7] font-bold border border-[#8E5CF7]/40">#2</span>}
-                        {isBronze && <span className="inline-flex items-center px-2 py-0.5 rounded bg-[#A78BFA]/20 text-[#6C3CE9] font-bold border border-[#A78BFA]/40">#3</span>}
-                        {!isGold && !isSilver && !isBronze && <span className="text-[#8A7FA3]">#{rankNum}</span>}
+                        {isGold && <span className="inline-flex items-center px-2 py-0.5 rounded bg-sky-500/25 text-sky-300 font-extrabold border border-sky-400/40">#1</span>}
+                        {isSilver && <span className="inline-flex items-center px-2 py-0.5 rounded bg-sky-500/20 text-sky-200 font-bold border border-sky-300/40">#2</span>}
+                        {isBronze && <span className="inline-flex items-center px-2 py-0.5 rounded bg-sky-500/15 text-sky-100 font-bold border border-sky-200/40">#3</span>}
+                        {!isGold && !isSilver && !isBronze && <span className="text-sky-300/60">#{rankNum}</span>}
                       </td>
 
                       {/* Name Column with Disambiguation */}
                       <td className="py-4 px-6">
                         <Link
                           to={`/dashboard/${student._id}`}
-                          className="font-bold text-[#2B2438] hover:text-[#7C4DFF] transition-colors"
+                          className="font-bold text-[#2B2438] hover:text-sky-400 transition-colors"
                         >
                           {student.formattedDisplayName}
                         </Link>
                       </td>
 
                       {/* College Column */}
-                      <td className="py-4 px-6 text-[#8A7FA3] text-xs">
+                      <td className="py-4 px-6 text-sky-300/70 text-xs">
                         {student.college || 'N/A'}
                       </td>
 
@@ -431,6 +429,29 @@ export default function Leaderboard() {
                 })}
               </tbody>
             </table>
+            {totalPages > 1 && (
+              <div className="flex items-center justify-center gap-3 p-4 border-t border-[#E0D4F7]">
+                <button
+                  type="button"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-[#FAF8FE] border border-[#E0D4F7] text-[#2B2438] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                >
+                  Previous
+                </button>
+                <span className="text-xs font-mono text-[#8A7FA3]">
+                  Page {page} of {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-[#FAF8FE] border border-[#E0D4F7] text-[#2B2438] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                >
+                  Next
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>

@@ -30,7 +30,10 @@ const initSocketServer = (httpServer) => {
         token = token.slice(7).trim();
       }
 
-      const decoded = jwt.verify(token, process.env.JWT_SECRET || 'secret123');
+      if (!process.env.JWT_SECRET) {
+        return next(new Error('Server configuration error: JWT_SECRET missing'));
+      }
+      const decoded = jwt.verify(token, process.env.JWT_SECRET);
       const user = await User.findById(decoded.id).select('-password');
 
       if (!user) {

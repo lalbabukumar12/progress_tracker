@@ -146,7 +146,7 @@ export default function Dashboard() {
         headers['Authorization'] = `Bearer ${token}`;
       }
 
-      const res = await fetch(`${API_BASE_URL}/api/students/${studentId}/refresh-stats`, {
+      const res = await fetch(`${API_BASE_URL}/api/students/${studentId}/refresh-stats?force=true`, {
         method: 'POST',
         headers,
       });
@@ -323,6 +323,10 @@ export default function Dashboard() {
   const github = stats?.github;
   const gfg = stats?.gfg;
   const codechef = stats?.codechef;
+
+  const leetcodeContestRating = leetcode?.contestRating ?? student?.leetcodeContestRating ?? null;
+  const leetcodeContestsAttended = leetcode?.contestsAttended ?? student?.leetcodeContestsAttended ?? 0;
+  const leetcodeTopPercentage = leetcode?.contestTopPercentage ?? student?.leetcodeContestTopPercentage ?? null;
 
   // Codeforces Rating Trajectory Line Chart
   const cfHistory = codeforces?.ratingHistory || [];
@@ -715,11 +719,45 @@ export default function Dashboard() {
             ) : leetcode?.rateLimited ? (
               <div className="text-xs text-[#D97706] py-1">⚠️ Rate limited. Try later.</div>
             ) : leetcode ? (
-              <div className="text-3xl font-extrabold text-[#2B2438]">{leetcode.totalSolved}</div>
+              <div className="grid grid-cols-2 gap-3 items-end">
+                <div>
+                  <div className="text-3xl font-extrabold text-[#2B2438]">{leetcode.totalSolved}</div>
+                  <div className="text-xs text-[#8A7FA3] mt-1">Total Solved</div>
+                </div>
+                <div className="text-right">
+                  {leetcodeContestRating !== null && leetcodeContestRating !== undefined ? (
+                    <div>
+                      <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                        <span className="text-3xl font-extrabold text-[#D97706] font-mono">
+                          {leetcodeContestRating}
+                        </span>
+                        {leetcodeTopPercentage !== null && leetcodeTopPercentage !== undefined && (
+                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#D97706]/15 text-[#D97706] font-bold">
+                            Top {leetcodeTopPercentage}%
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-[#8A7FA3] mt-1">Contest Rating</div>
+                      <div className="text-[11px] text-[#8A7FA3] font-mono mt-0.5">
+                        Contests: {leetcodeContestsAttended}
+                      </div>
+                    </div>
+                  ) : (
+                    <div>
+                      <div className="text-3xl font-extrabold text-[#8A7FA3] font-mono">
+                        Unrated
+                      </div>
+                      <div className="text-xs text-[#8A7FA3] mt-1">Contest Rating</div>
+                      <div className="text-[11px] text-[#8A7FA3] font-mono mt-0.5">
+                        Contests: {leetcodeContestsAttended}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
             ) : (
               <div className="text-sm text-[#8A7FA3] py-2">Click "Refresh All"</div>
             )}
-            <div className="text-xs text-[#8A7FA3] mt-1">Total Solved</div>
           </div>
           {leetcode && !leetcode.rateLimited && (
             <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#EBE3F8] text-center text-xs font-mono">
@@ -775,11 +813,23 @@ export default function Dashboard() {
             ) : codeforces?.rateLimited ? (
               <div className="text-xs text-[#F39C12] py-1">⚠️ Rate limited. Try later.</div>
             ) : codeforces ? (
-              <div className="text-3xl font-extrabold text-[#2B2438]">{codeforces.rating}</div>
+              <div className="grid grid-cols-2 gap-3 items-end">
+                <div>
+                  <div className="text-3xl font-extrabold text-[#2B2438]">
+                    {codeforces.problemsSolved ?? codeforces.totalSolved ?? 0}
+                  </div>
+                  <div className="text-xs text-[#8A7FA3] mt-1">Questions Solved</div>
+                </div>
+                <div className="text-right">
+                  <div className="text-3xl font-extrabold text-[#E74C3C] font-mono">
+                    {codeforces.rating}
+                  </div>
+                  <div className="text-xs text-[#8A7FA3] mt-1">Current Rating</div>
+                </div>
+              </div>
             ) : (
               <div className="text-sm text-[#8A7FA3] py-2">Click "Refresh All"</div>
             )}
-            <div className="text-xs text-[#8A7FA3] mt-1">Current Rating</div>
           </div>
           {codeforces && !codeforces.rateLimited && (
             <div className="flex items-center justify-between pt-2 border-t border-[#EBE3F8] text-xs font-mono">
@@ -1017,6 +1067,120 @@ export default function Dashboard() {
                   : github?.rateLimited
                   ? 'Rate limit exceeded'
                   : 'No statistics available'}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Recent Solved Questions Section (LeetCode & Codeforces) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* LeetCode Questions Card */}
+        <div className="bg-white border border-[#E0D4F7] rounded-2xl p-6 shadow-sm space-y-4">
+          <div className="flex items-center justify-between border-b border-[#E0D4F7] pb-3">
+            <div className="flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#D97706]" />
+              <h3 className="font-bold text-[#2B2438] text-sm">LeetCode Questions Solved</h3>
+            </div>
+            {student.leetcodeUsername && (
+              <a
+                href={`https://leetcode.com/u/${student.leetcodeUsername}/`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs text-[#D97706] hover:underline font-semibold"
+              >
+                View Profile ↗
+              </a>
+            )}
+          </div>
+
+          <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+            {leetcode?.recentQuestions && leetcode.recentQuestions.length > 0 ? (
+              leetcode.recentQuestions.map((q, idx) => (
+                <a
+                  key={idx}
+                  href={q.url || `https://leetcode.com/problems/${q.titleSlug}/`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-between p-2.5 rounded-xl bg-[#FAF8FE] hover:bg-sky-500/15 border border-[#E0D4F7] hover:border-sky-400 transition-colors text-xs group"
+                >
+                  <span className="font-semibold text-[#2B2438] group-hover:text-sky-400 transition-colors truncate max-w-[280px]">
+                    {q.title}
+                  </span>
+                  <span className="text-[11px] font-mono text-[#D97706] shrink-0">
+                    LeetCode ↗
+                  </span>
+                </a>
+              ))
+            ) : leetcode && leetcode.totalSolved > 0 ? (
+              <div className="text-center py-6 text-xs text-[#8A7FA3] space-y-2">
+                <div className="text-sm font-bold text-[#2B2438]">{leetcode.totalSolved} Questions Solved</div>
+                <div>Easy: {leetcode.easySolved} • Medium: {leetcode.mediumSolved} • Hard: {leetcode.hardSolved}</div>
+                <div>Click "Refresh All" to sync recent question titles.</div>
+              </div>
+            ) : (
+              <div className="text-center py-8 text-xs text-[#8A7FA3]">
+                {!student.leetcodeUsername ? 'No LeetCode account connected' : 'No questions recorded'}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Codeforces Questions Card */}
+        <div className="bg-white border border-[#E0D4F7] rounded-2xl p-6 shadow-sm space-y-4">
+          <div className="flex items-center justify-between border-b border-[#E0D4F7] pb-3">
+            <div className="flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#E74C3C]" />
+              <h3 className="font-bold text-[#2B2438] text-sm">Codeforces Questions Solved</h3>
+            </div>
+            {student.codeforcesUsername && (
+              <a
+                href={`https://codeforces.com/profile/${student.codeforcesUsername}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs text-[#E74C3C] hover:underline font-semibold"
+              >
+                View Profile ↗
+              </a>
+            )}
+          </div>
+
+          <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+            {codeforces?.recentQuestions && codeforces.recentQuestions.length > 0 ? (
+              codeforces.recentQuestions.map((q, idx) => (
+                <a
+                  key={idx}
+                  href={q.url || `https://codeforces.com/contest/${q.contestId}/problem/${q.index}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-between p-2.5 rounded-xl bg-[#FAF8FE] hover:bg-sky-500/15 border border-[#E0D4F7] hover:border-sky-400 transition-colors text-xs group"
+                >
+                  <div className="flex items-center gap-2 truncate max-w-[280px]">
+                    <span className="px-1.5 py-0.5 rounded bg-[#E74C3C]/15 text-[#E74C3C] font-mono font-bold text-[10px]">
+                      {q.contestId ? `${q.contestId}${q.index}` : q.index}
+                    </span>
+                    <span className="font-semibold text-[#2B2438] group-hover:text-sky-400 transition-colors truncate">
+                      {q.name}
+                    </span>
+                  </div>
+                  {q.rating && (
+                    <span className="text-[11px] font-mono text-[#E74C3C] font-bold shrink-0">
+                      ★ {q.rating}
+                    </span>
+                  )}
+                </a>
+              ))
+            ) : codeforces && (codeforces.problemsSolved || codeforces.totalSolved) ? (
+              <div className="text-center py-6 text-xs text-[#8A7FA3] space-y-2">
+                <div className="text-sm font-bold text-[#2B2438]">
+                  {codeforces.problemsSolved ?? codeforces.totalSolved} Questions Solved
+                </div>
+                <div>Rating: {codeforces.rating} ({codeforces.rank})</div>
+                <div>Click "Refresh All" to sync recent question titles.</div>
+              </div>
+            ) : (
+              <div className="text-center py-8 text-xs text-[#8A7FA3]">
+                {!student.codeforcesUsername ? 'No Codeforces account connected' : 'No questions recorded'}
               </div>
             )}
           </div>

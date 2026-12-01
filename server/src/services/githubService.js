@@ -1,16 +1,24 @@
-const axios = require('axios');
+const { httpClient } = require('../utils/httpClient');
+const { appCache, CACHE_TTL } = require('../utils/cache');
 
 /**
  * Fetch GitHub statistics for a user
  * @param {string} username - GitHub username
+ * @param {Object} [options] - { forceRefresh?: boolean }
  * @returns {Promise<Object|null>} Normalized stats object or error object
  */
-const getGithubStats = async (username) => {
+const getGithubStats = async (username, options = {}) => {
   if (!username || typeof username !== 'string' || !username.trim()) {
     return null;
   }
 
   const user = username.trim();
+  const cacheKey = `profile:github:${user.toLowerCase()}`;
+  if (!options.forceRefresh) {
+    const cached = appCache.get(cacheKey);
+    if (cached) return cached;
+  }
+
   const headers = {
     'User-Agent': 'Progress-Tracker-App',
     Accept: 'application/vnd.github.v3+json',
@@ -21,12 +29,10 @@ const getGithubStats = async (username) => {
   }
 
   try {
-    console.log(`[GitHub Service] Fetching user profile for: ${user}`);
     const [userRes, reposRes] = await Promise.allSettled([
-      axios.get(`https://api.github.com/users/${encodeURIComponent(user)}`, { headers, timeout: 8000 }),
-      axios.get(`https://api.github.com/users/${encodeURIComponent(user)}/repos?per_page=100&sort=updated`, {
+      httpClient.get(`https://api.github.com/users/${encodeURIComponent(user)}`, { headers }),
+      httpClient.get(`https://api.github.com/users/${encodeURIComponent(user)}/repos?per_page=100&sort=updated`, {
         headers,
-        timeout: 8000,
       }),
     ]);
 
@@ -64,14 +70,15 @@ const getGithubStats = async (username) => {
         url: repo.html_url,
       }));
 
-    console.log(`[GitHub Service] Succeeded for '${user}': publicRepos=${userData.public_repos || 0}, followers=${userData.followers || 0}`);
-    return {
+    const result = {
       repoCount: userData.public_repos || reposData.length,
       followers: userData.followers || 0,
       publicRepos: userData.public_repos || 0,
       topRepos,
       username: user,
     };
+    appCache.set(cacheKey, result, CACHE_TTL.PROFILE_MS);
+    return result;
   } catch (error) {
     if (error.response?.status === 429 || error.response?.status === 403) {
       return {

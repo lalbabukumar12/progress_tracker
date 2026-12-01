@@ -1,43 +1,58 @@
 const mongoose = require('mongoose');
 
-// Global cache for serverless environments (e.g. Vercel)
+// Cache connection for serverless / persistent runtime
 let cached = global.mongoose;
 
 if (!cached) {
-  cached = global.mongoose = { conn: null, promise: null };
+  cached = global.mongoose = { conn: null, promise: null, errorLogged: false };
 }
 
 const connectDB = async () => {
-  if (cached.conn) {
+  // Return cached active connection if available
+  if (cached.conn && mongoose.connection.readyState === 1) {
     return cached.conn;
   }
 
-  const mongoUri = process.env.MONGO_URI;
-  if (!mongoUri) {
-    console.warn('⚠️ MONGO_URI is not defined in environment variables.');
+  // Reads ONLY process.env.MONGO_URI, with no hardcoded localhost fallback
+  const uri = process.env.MONGO_URI;
+  if (!uri) {
+    if (!cached.errorLogged) {
+      console.error(
+        'MongoDB connection error: MONGO_URI is not defined in environment variables. Please check MONGO_URI in server/.env, Atlas Network Access, and credentials.'
+      );
+      cached.errorLogged = true;
+    }
     return null;
   }
 
-  if (!cached.promise) {
-    const opts = {
-      serverSelectionTimeoutMS: 5000,
-    };
+  // Return existing pending promise to prevent concurrent/repeated connection attempts
+  if (cached.promise) {
+    return cached.promise;
+  }
 
-    cached.promise = mongoose.connect(mongoUri, opts).then((mongooseInstance) => {
-      console.log(`MongoDB Connected: ${mongooseInstance.connection.host}`);
+  const opts = {
+    serverSelectionTimeoutMS: 8000,
+  };
+
+  cached.promise = mongoose
+    .connect(uri, opts)
+    .then((mongooseInstance) => {
+      console.log('MongoDB connected');
+      cached.conn = mongooseInstance;
+      cached.errorLogged = false;
       return mongooseInstance;
+    })
+    .catch((error) => {
+      if (!cached.errorLogged) {
+        console.error(
+          `MongoDB connection failed: ${error.message}. Please check MONGO_URI in server/.env, Atlas Network Access (IP whitelist), and credentials.`
+        );
+        cached.errorLogged = true;
+      }
+      return null;
     });
-  }
 
-  try {
-    cached.conn = await cached.promise;
-  } catch (error) {
-    cached.promise = null;
-    console.error(`Error connecting to MongoDB: ${error.message}`);
-    throw error;
-  }
-
-  return cached.conn;
+  return cached.promise;
 };
 
 module.exports = connectDB;

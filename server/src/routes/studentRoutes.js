@@ -7,6 +7,7 @@ const {
   getStudentById,
   incrementProblemsSolved,
   refreshStudentStats,
+  refreshAllStudents,
   compareStudents,
   getMonthlyTopPerformers,
 } = require('../controllers/studentController');
@@ -20,6 +21,9 @@ router.get('/monthly-top-performers', getMonthlyTopPerformers);
 
 // Route for comparing two students: GET /api/students/compare?a=id1&b=id2
 router.get('/compare', compareStudents);
+
+// Protected bulk refresh route (5-at-a-time concurrency): POST /api/students/refresh-all
+router.post('/refresh-all', protect, refreshAllStudents);
 
 // Protected routes for logged in user's own profile: GET & PUT /api/students/me
 router.route('/me')

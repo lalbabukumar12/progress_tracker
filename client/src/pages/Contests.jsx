@@ -1,45 +1,43 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import toast from 'react-hot-toast';
 import { API_BASE_URL } from '../config/api';
+import { useCachedQuery } from '../utils/useCachedQuery';
+import { useDebounce } from '../utils/useDebounce';
 
 export default function Contests() {
-  const [contests, setContests] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState(null);
   const [selectedPlatform, setSelectedPlatform] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
-  const [cachedAt, setCachedAt] = useState(null);
+  const debouncedSearch = useDebounce(searchQuery, 300);
+
+  const { data: contestData, loading, error, refetch } = useCachedQuery('contests:upcoming', async () => {
+    const res = await fetch(`${API_BASE_URL}/api/contests/upcoming`);
+    if (!res.ok) {
+      throw new Error(`Failed to load contest schedule (Status: ${res.status})`);
+    }
+    return res.json();
+  });
+
+  const contests = contestData?.contests || [];
+  const cachedAt = contestData?.cachedAt || null;
 
   const fetchContests = async (forceRefresh = false) => {
-    if (forceRefresh) setRefreshing(true);
-    else setLoading(true);
-    setError(null);
-
+    if (!forceRefresh) {
+      await refetch({ force: true });
+      return;
+    }
+    setRefreshing(true);
     try {
-      const url = `${API_BASE_URL}/api/contests/upcoming${forceRefresh ? '?refresh=true' : ''}`;
-      const res = await fetch(url);
-      if (!res.ok) {
-        throw new Error(`Failed to load contest schedule (Status: ${res.status})`);
-      }
-      const data = await res.json();
-      setContests(data.contests || []);
-      setCachedAt(data.cachedAt || new Date().toISOString());
-      if (forceRefresh) {
-        toast.success('Contest schedule updated!');
-      }
+      const res = await fetch(`${API_BASE_URL}/api/contests/upcoming?refresh=true`);
+      if (!res.ok) throw new Error(`Failed to load contest schedule (Status: ${res.status})`);
+      await refetch({ silent: true, force: true });
+      toast.success('Contest schedule updated!');
     } catch (err) {
-      setError(err.message || 'Error fetching contests');
-      if (forceRefresh) toast.error(err.message || 'Refresh failed');
+      toast.error(err.message || 'Refresh failed');
     } finally {
-      setLoading(false);
       setRefreshing(false);
     }
   };
-
-  useEffect(() => {
-    fetchContests();
-  }, []);
 
   // Filter & Search contests
   const filteredContests = useMemo(() => {
@@ -51,9 +49,9 @@ export default function Contests() {
         }
       }
 
-      // 2. Search query filter
-      if (searchQuery.trim()) {
-        const query = searchQuery.trim().toLowerCase();
+      // 2. Search query filter (debounced)
+      if (debouncedSearch.trim()) {
+        const query = debouncedSearch.trim().toLowerCase();
         const matchTitle = (contest.contestName || '').toLowerCase().includes(query);
         const matchPlatform = (contest.platform || '').toLowerCase().includes(query);
         if (!matchTitle && !matchPlatform) return false;
@@ -61,7 +59,7 @@ export default function Contests() {
 
       return true;
     });
-  }, [contests, selectedPlatform, searchQuery]);
+  }, [contests, selectedPlatform, debouncedSearch]);
 
   // Helper to get local date key (YYYY-MM-DD in user's local timezone)
   const getLocalDateKey = (d) => {

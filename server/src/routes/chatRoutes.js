@@ -14,7 +14,8 @@ router.get('/history', async (req, res) => {
     // Fetch latest 'limit' messages and sort chronologically (oldest to newest)
     const messages = await ChatMessage.find({ room })
       .sort({ createdAt: -1 })
-      .limit(limit);
+      .limit(limit)
+      .lean();
 
     // Reverse to chronological order (oldest first)
     messages.reverse();

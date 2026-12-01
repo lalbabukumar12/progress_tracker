@@ -4,9 +4,12 @@ const Student = require('../models/Student');
 
 // Helper to generate JWT Token
 const generateToken = (user) => {
+  if (!process.env.JWT_SECRET) {
+    throw new Error('JWT_SECRET is not configured in environment variables');
+  }
   return jwt.sign(
     { id: user._id },
-    process.env.JWT_SECRET || 'supersecretjwtkey_progress_tracker_2026',
+    process.env.JWT_SECRET,
     { expiresIn: '30d' }
   );
 };

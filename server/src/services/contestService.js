@@ -1,7 +1,8 @@
-const axios = require('axios');
+const { httpClient } = require('../utils/httpClient');
+const { CACHE_TTL } = require('../utils/cache');
 
-// Cache storage and configuration (1 hour TTL)
-const CACHE_TTL_MS = 60 * 60 * 1000;
+// Cache storage and configuration (30 minutes TTL)
+const CACHE_TTL_MS = CACHE_TTL.CONTESTS_MS;
 let contestCache = {
   data: null,
   cachedAt: null,
@@ -14,9 +15,7 @@ let contestCache = {
  */
 const fetchCodeforcesContests = async () => {
   try {
-    const res = await axios.get('https://codeforces.com/api/contest.list', {
-      timeout: 8000,
-    });
+    const res = await httpClient.get('https://codeforces.com/api/contest.list');
 
     if (res.data?.status === 'OK' && Array.isArray(res.data.result)) {
       return res.data.result
@@ -53,7 +52,7 @@ const fetchLeetcodeContests = async () => {
       }
     `;
 
-    const res = await axios.post(
+    const res = await httpClient.post(
       'https://leetcode.com/graphql',
       { query },
       {
@@ -62,7 +61,6 @@ const fetchLeetcodeContests = async () => {
           'User-Agent':
             'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
         },
-        timeout: 8000,
       }
     );
 
@@ -90,13 +88,12 @@ const fetchLeetcodeContests = async () => {
  */
 const fetchCodechefContests = async () => {
   try {
-    const res = await axios.get('https://www.codechef.com/api/list/contests/all', {
+    const res = await httpClient.get('https://www.codechef.com/api/list/contests/all', {
       headers: {
         'User-Agent':
           'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
         Accept: 'application/json',
       },
-      timeout: 8000,
     });
 
     const future = res.data?.future_contests || [];
@@ -128,17 +125,24 @@ const fetchGfgContests = async () => {
   const contests = [];
   const now = Date.now();
 
-  try {
-    const res = await axios.get('https://practiceapi.geeksforgeeks.org/api/vr/events/?sub_type=upcoming', {
+  const [apiRes, weeklyRes] = await Promise.allSettled([
+    httpClient.get('https://practiceapi.geeksforgeeks.org/api/vr/events/?sub_type=upcoming', {
       headers: {
         'User-Agent':
           'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
         Accept: 'application/json',
       },
-      timeout: 8000,
-    });
+    }),
+    httpClient.get('https://practice.geeksforgeeks.org/events/rec/gfg-weekly-coding-contest', {
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+      },
+    }),
+  ]);
 
-    const upcoming = res.data?.results?.upcoming || [];
+  if (apiRes.status === 'fulfilled') {
+    const upcoming = apiRes.value.data?.results?.upcoming || [];
     for (const item of upcoming) {
       if (!item.start_time) continue;
       const startMs = new Date(item.start_time).getTime();
@@ -157,43 +161,38 @@ const fetchGfgContests = async () => {
           : 'https://practice.geeksforgeeks.org/events',
       });
     }
-  } catch (err) {
-    console.warn('[Contest Service] GFG events API fetch failed:', err.message);
+  } else {
+    console.warn('[Contest Service] GFG events API fetch failed:', apiRes.reason?.message);
   }
 
-  // Also check recurring weekly contest
-  try {
-    const res = await axios.get('https://practice.geeksforgeeks.org/events/rec/gfg-weekly-coding-contest', {
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-      },
-      timeout: 8000,
-    });
-
-    const html = res.data;
-    if (typeof html === 'string') {
-      const nextDataMatch = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
-      if (nextDataMatch && nextDataMatch[1]) {
-        const parsed = JSON.parse(nextDataMatch[1]);
-        const upcomingEvent = parsed.props?.pageProps?.upcomingEvent;
-        if (upcomingEvent && upcomingEvent.start_time) {
-          const startMs = new Date(upcomingEvent.start_time).getTime();
-          if (!isNaN(startMs) && startMs > now) {
-            const endMs = upcomingEvent.end_time ? new Date(upcomingEvent.end_time).getTime() : startMs + 90 * 60 * 1000;
-            contests.push({
-              platform: 'gfg',
-              contestName: upcomingEvent.title || 'GFG Weekly Coding Contest',
-              startTime: new Date(upcomingEvent.start_time).toISOString(),
-              durationMinutes: Math.max(30, Math.round((endMs - startMs) / 60000)),
-              url: 'https://practice.geeksforgeeks.org/events/rec/gfg-weekly-coding-contest',
-            });
+  if (weeklyRes.status === 'fulfilled') {
+    try {
+      const html = weeklyRes.value.data;
+      if (typeof html === 'string') {
+        const nextDataMatch = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+        if (nextDataMatch && nextDataMatch[1]) {
+          const parsed = JSON.parse(nextDataMatch[1]);
+          const upcomingEvent = parsed.props?.pageProps?.upcomingEvent;
+          if (upcomingEvent && upcomingEvent.start_time) {
+            const startMs = new Date(upcomingEvent.start_time).getTime();
+            if (!isNaN(startMs) && startMs > now) {
+              const endMs = upcomingEvent.end_time ? new Date(upcomingEvent.end_time).getTime() : startMs + 90 * 60 * 1000;
+              contests.push({
+                platform: 'gfg',
+                contestName: upcomingEvent.title || 'GFG Weekly Coding Contest',
+                startTime: new Date(upcomingEvent.start_time).toISOString(),
+                durationMinutes: Math.max(30, Math.round((endMs - startMs) / 60000)),
+                url: 'https://practice.geeksforgeeks.org/events/rec/gfg-weekly-coding-contest',
+              });
+            }
           }
         }
       }
+    } catch (err) {
+      console.warn('[Contest Service] GFG recurring weekly contest parse failed:', err.message);
     }
-  } catch (err) {
-    console.warn('[Contest Service] GFG recurring weekly contest fetch failed:', err.message);
+  } else {
+    console.warn('[Contest Service] GFG recurring weekly contest fetch failed:', weeklyRes.reason?.message);
   }
 
   return contests;

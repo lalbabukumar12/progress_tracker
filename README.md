@@ -52,17 +52,24 @@ progress-tracker/
 │   ├── index.html               # Main HTML entry template
 │   ├── vite.config.js           # Vite build & plugin configurations
 │   ├── package.json             # Frontend dependencies & scripts
+│   ├── .env.example             # Optional client API base URL template
 │   └── src/
-│       ├── App.jsx              # Main router & toast configuration
+│       ├── App.jsx              # Lazy-loaded router & toast configuration
 │       ├── index.css            # Root CSS variables & Dark/Light themes
+│       ├── config/
+│       │   └── api.js           # Backend API base URL resolution
 │       ├── context/
 │       │   └── ThemeContext.jsx # Theme state manager & localStorage persistence
+│       ├── utils/
+│       │   ├── useCachedQuery.js # Stale-while-revalidate client cache hook
+│       │   └── useDebounce.js   # 300ms input debounce hook
 │       ├── components/
 │       │   ├── Navbar.jsx       # Global navigation bar with user badge & theme switcher
 │       │   ├── ThemeSwitcher.jsx# Sun/Moon 2-way toggle button
+│       │   ├── SkeletonLoader.jsx # Page and table skeleton loaders
 │       │   └── MultiSelectDropdown.jsx # Dynamic multi-select filter component
 │       └── pages/
-│           ├── Home.jsx         # Student directory with multi-criteria filtering
+│           ├── Home.jsx         # Student directory with multi-criteria filtering & pagination
 │           ├── Dashboard.jsx    # Student profile analytics & Chart.js visualizations
 │           ├── Leaderboard.jsx  # Global rankings & monthly top performers spotlight
 │           ├── Compare.jsx      # Side-by-side head-to-head comparison
@@ -75,8 +82,10 @@ progress-tracker/
 └── server/                      # Node.js / Express backend server
     ├── package.json             # Backend dependencies & scripts
     ├── .env.example             # Template for required environment variables
+    ├── scripts/
+    │   └── computeMonthlyTopPerformers.js # Aggregates monthly top performers & deltas
     └── src/
-        ├── index.js             # HTTP server entry point & Socket.IO initialization
+        ├── index.js             # HTTP server entry point, compression, helmet & Socket.IO
         ├── socket.js            # Socket.IO connection handling & message events
         ├── config/
         │   ├── db.js            # MongoDB Mongoose connection handler
@@ -91,12 +100,18 @@ progress-tracker/
         │   ├── User.js          # User credentials & password hashing schema
         │   ├── Student.js       # Student details, platform handles & write-once DOB
         │   ├── StatsSnapshot.js # Historical platform metrics cache snapshots
+        │   ├── MonthlyRecord.js # Monthly composite score & rank snapshots
         │   └── ChatMessage.js   # Chat message records schema
         ├── routes/
         │   ├── authRoutes.js    # /api/auth routes
         │   ├── studentRoutes.js # /api/students routes
         │   ├── contestRoutes.js # /api/contests routes
         │   └── chatRoutes.js    # /api/chat routes
+        ├── utils/
+        │   ├── cache.js         # In-memory TTL cache for profiles, contests & leaderboard
+        │   ├── concurrency.js   # Concurrency limiter (5-at-a-time bulk refresh)
+        │   ├── httpClient.js    # Shared keep-alive Axios client with 6s timeout & retry
+        │   └── studentUtils.js  # Display name disambiguation helpers
         └── services/
             ├── leetcodeService.js   # LeetCode GraphQL fetcher
             ├── codeforcesService.js # Codeforces REST API fetcher
@@ -162,6 +177,12 @@ npm run dev
 
 - **Frontend Application**: `http://localhost:5173`
 - **Backend API & WebSockets**: `http://localhost:5000`
+
+### Optional: Compute Monthly Top Performers
+
+```bash
+node server/scripts/computeMonthlyTopPerformers.js
+```
 
 ---
 

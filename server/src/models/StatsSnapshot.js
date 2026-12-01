@@ -29,4 +29,6 @@ const statsSnapshotSchema = new mongoose.Schema(
   }
 );
 
+statsSnapshotSchema.index({ studentId: 1, platform: 1, fetchedAt: -1 });
+
 module.exports = mongoose.model('StatsSnapshot', statsSnapshotSchema);

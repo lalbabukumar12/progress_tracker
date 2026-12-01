@@ -1,17 +1,20 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { ThemeProvider } from './context/ThemeContext';
 import Navbar from './components/Navbar';
-import Home from './pages/Home';
-import Dashboard from './pages/Dashboard';
-import Leaderboard from './pages/Leaderboard';
-import Compare from './pages/Compare';
-import Contests from './pages/Contests';
-import Chat from './pages/Chat';
-import IDE from './pages/IDE';
-import Login from './pages/Login';
-import Profile from './pages/Profile';
-import NotFound from './pages/NotFound';
+import { PageSkeleton } from './components/SkeletonLoader';
+
+const Home = lazy(() => import('./pages/Home'));
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const Leaderboard = lazy(() => import('./pages/Leaderboard'));
+const Compare = lazy(() => import('./pages/Compare'));
+const Contests = lazy(() => import('./pages/Contests'));
+const Chat = lazy(() => import('./pages/Chat'));
+const IDE = lazy(() => import('./pages/IDE'));
+const Login = lazy(() => import('./pages/Login'));
+const Profile = lazy(() => import('./pages/Profile'));
+const NotFound = lazy(() => import('./pages/NotFound'));
 
 function App() {
   return (
@@ -46,18 +49,20 @@ function App() {
           />
           <Navbar />
           <main className="flex-1">
-            <Routes>
-              <Route path="/" element={<Home />} />
-              <Route path="/leaderboard" element={<Leaderboard />} />
-              <Route path="/compare" element={<Compare />} />
-              <Route path="/contests" element={<Contests />} />
-              <Route path="/chat" element={<Chat />} />
-              <Route path="/dashboard/:studentId" element={<Dashboard />} />
-              <Route path="/ide" element={<IDE />} />
-              <Route path="/profile" element={<Profile />} />
-              <Route path="/login" element={<Login />} />
-              <Route path="*" element={<NotFound />} />
-            </Routes>
+            <Suspense fallback={<PageSkeleton />}>
+              <Routes>
+                <Route path="/" element={<Home />} />
+                <Route path="/leaderboard" element={<Leaderboard />} />
+                <Route path="/compare" element={<Compare />} />
+                <Route path="/contests" element={<Contests />} />
+                <Route path="/chat" element={<Chat />} />
+                <Route path="/dashboard/:studentId" element={<Dashboard />} />
+                <Route path="/ide" element={<IDE />} />
+                <Route path="/profile" element={<Profile />} />
+                <Route path="/login" element={<Login />} />
+                <Route path="*" element={<NotFound />} />
+              </Routes>
+            </Suspense>
           </main>
         </div>
       </Router>

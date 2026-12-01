@@ -1,36 +1,97 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, memo } from 'react';
 import { Link } from 'react-router-dom';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
 import { API_BASE_URL } from '../config/api';
+import { useCachedQuery } from '../utils/useCachedQuery';
+import { useDebounce } from '../utils/useDebounce';
+
+const PAGE_SIZE = 24;
+
+const StudentCard = memo(function StudentCard({ student }) {
+  return (
+    <div className="bg-white border border-[#E0D4F7] hover:border-[#C9B6F0] rounded-2xl p-6 shadow-sm space-y-4 flex flex-col justify-between transition-all duration-300 relative hover:shadow-md">
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-lg font-bold text-[#2B2438] truncate flex-1">
+            {student.displayName || student.name}
+          </h3>
+
+          <span className="text-xs font-mono bg-[#FAF8FE] text-[#2B2438] border border-[#E0D4F7] px-2 py-0.5 rounded shrink-0">
+            {student.rollNumber}
+          </span>
+        </div>
+
+        <div className="flex items-center justify-between text-xs text-[#8A7FA3] font-medium">
+          <span>{student.college || 'College N/A'}</span>
+          {(student.branch || student.section) && (
+            <span className="bg-[#E8DEFB] text-[#2B2438] border border-[#C9B6F0] text-[10px] font-mono px-2 py-0.5 rounded font-semibold">
+              {[student.branch, student.section ? `Sec ${student.section}` : null].filter(Boolean).join(' • ')}
+            </span>
+          )}
+        </div>
+
+        <div className="pt-3 border-t border-[#EBE3F8] space-y-1.5 text-xs font-mono text-[#8A7FA3]">
+          <div className="flex justify-between">
+            <span>LeetCode:</span>
+            <span className="text-[#F39C12] font-semibold truncate max-w-[140px] text-right">{student.leetcodeUsername || 'Not provided'}</span>
+          </div>
+          <div className="flex justify-between">
+            <span>Codeforces:</span>
+            <span className="text-[#E74C3C] font-semibold truncate max-w-[140px] text-right">{student.codeforcesUsername || 'Not provided'}</span>
+          </div>
+          <div className="flex justify-between">
+            <span>GitHub:</span>
+            <span className="text-[#2B2438] font-semibold truncate max-w-[140px] text-right">{student.githubUsername || 'Not provided'}</span>
+          </div>
+          <div className="flex justify-between">
+            <span>GFG:</span>
+            <span className="text-[#27AE60] font-semibold truncate max-w-[140px] text-right">{student.gfgUsername || 'Not provided'}</span>
+          </div>
+          <div className="flex justify-between">
+            <span>CodeChef:</span>
+            <span className="text-[#F39C12] font-semibold truncate max-w-[140px] text-right">{student.codechefUsername || 'Not provided'}</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        <Link
+          to={`/dashboard/${student._id}`}
+          className="py-2 bg-[#7C4DFF] hover:bg-[#6C3CE9] text-white text-xs font-semibold rounded-xl text-center shadow-sm shadow-[#7C4DFF]/20 transition-all block"
+        >
+          Dashboard →
+        </Link>
+        <Link
+          to={`/compare?a=${student._id}`}
+          className="py-2 bg-[#E8DEFB] hover:bg-[#C9B6F0] text-[#2B2438] border border-[#C9B6F0] text-xs font-semibold rounded-xl text-center transition-colors block shadow-xs"
+        >
+          Compare
+        </Link>
+      </div>
+    </div>
+  );
+});
 
 export default function Home() {
-  const [students, setStudents] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { data: rawStudents, loading } = useCachedQuery('students:directory', async () => {
+    const res = await fetch(`${API_BASE_URL}/api/students`);
+    if (!res.ok) throw new Error('Failed to fetch students');
+    const json = await res.json();
+    return Array.isArray(json) ? json : json.students || [];
+  });
+  const students = rawStudents || [];
 
   // Filter bar states
   const [searchQuery, setSearchQuery] = useState('');
+  const debouncedSearch = useDebounce(searchQuery, 300);
   const [selectedBranches, setSelectedBranches] = useState([]);
   const [selectedSections, setSelectedSections] = useState([]);
   const [selectedColleges, setSelectedColleges] = useState([]);
-
-  const fetchStudents = async () => {
-    setLoading(true);
-    try {
-      const res = await fetch(`${API_BASE_URL}/api/students`);
-      if (res.ok) {
-        const data = await res.json();
-        setStudents(data);
-      }
-    } catch (err) {
-      console.error('Failed to fetch students', err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [page, setPage] = useState(1);
 
   useEffect(() => {
-    fetchStudents();
-  }, []);
+    setPage(1);
+  }, [debouncedSearch, selectedBranches, selectedSections, selectedColleges]);
 
   // Derive dynamic options for multi-select dropdowns
   const distinctBranches = useMemo(() => {
@@ -57,11 +118,11 @@ export default function Home() {
     return Array.from(set).sort();
   }, [students]);
 
-  // Client-side filtering logic
+  // Client-side filtering logic (uses 300ms debounced search)
   const filteredStudents = useMemo(() => {
     return students.filter((student) => {
-      if (searchQuery.trim()) {
-        const q = searchQuery.trim().toLowerCase();
+      if (debouncedSearch.trim()) {
+        const q = debouncedSearch.trim().toLowerCase();
         const nameMatch = (student.name || '').toLowerCase().includes(q);
         const displayMatch = (student.displayName || '').toLowerCase().includes(q);
         if (!nameMatch && !displayMatch) return false;
@@ -84,7 +145,13 @@ export default function Home() {
 
       return true;
     });
-  }, [students, searchQuery, selectedBranches, selectedSections, selectedColleges]);
+  }, [students, debouncedSearch, selectedBranches, selectedSections, selectedColleges]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredStudents.length / PAGE_SIZE));
+  const paginatedStudents = useMemo(() => {
+    const start = (page - 1) * PAGE_SIZE;
+    return filteredStudents.slice(start, start + PAGE_SIZE);
+  }, [filteredStudents, page]);
 
   const isFilteringActive =
     searchQuery.trim() !== '' ||
@@ -216,75 +283,36 @@ export default function Home() {
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredStudents.map((student) => {
-              return (
-                <div
-                  key={student._id}
-                  className="bg-white border border-[#E0D4F7] hover:border-[#C9B6F0] rounded-2xl p-6 shadow-sm space-y-4 flex flex-col justify-between transition-all duration-300 relative hover:shadow-md"
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              {paginatedStudents.map((student) => (
+                <StudentCard key={student._id} student={student} />
+              ))}
+            </div>
+            {totalPages > 1 && (
+              <div className="flex items-center justify-center gap-3 pt-4">
+                <button
+                  type="button"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white border border-[#E0D4F7] text-[#2B2438] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                 >
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="text-lg font-bold text-[#2B2438] truncate flex-1">
-                        {student.displayName || student.name}
-                      </h3>
-
-                      <span className="text-xs font-mono bg-[#FAF8FE] text-[#2B2438] border border-[#E0D4F7] px-2 py-0.5 rounded shrink-0">
-                        {student.rollNumber}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between text-xs text-[#8A7FA3] font-medium">
-                      <span>{student.college || 'College N/A'}</span>
-                      {(student.branch || student.section) && (
-                        <span className="bg-[#E8DEFB] text-[#2B2438] border border-[#C9B6F0] text-[10px] font-mono px-2 py-0.5 rounded font-semibold">
-                          {[student.branch, student.section ? `Sec ${student.section}` : null].filter(Boolean).join(' • ')}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="pt-3 border-t border-[#EBE3F8] space-y-1.5 text-xs font-mono text-[#8A7FA3]">
-                      <div className="flex justify-between">
-                        <span>LeetCode:</span>
-                        <span className="text-[#F39C12] font-semibold truncate max-w-[140px] text-right">{student.leetcodeUsername || 'Not provided'}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span>Codeforces:</span>
-                        <span className="text-[#E74C3C] font-semibold truncate max-w-[140px] text-right">{student.codeforcesUsername || 'Not provided'}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span>GitHub:</span>
-                        <span className="text-[#2B2438] font-semibold truncate max-w-[140px] text-right">{student.githubUsername || 'Not provided'}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span>GFG:</span>
-                        <span className="text-[#27AE60] font-semibold truncate max-w-[140px] text-right">{student.gfgUsername || 'Not provided'}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span>CodeChef:</span>
-                        <span className="text-[#F39C12] font-semibold truncate max-w-[140px] text-right">{student.codechefUsername || 'Not provided'}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="mt-4 grid grid-cols-2 gap-2">
-                    <Link
-                      to={`/dashboard/${student._id}`}
-                      className="py-2 bg-[#7C4DFF] hover:bg-[#6C3CE9] text-white text-xs font-semibold rounded-xl text-center shadow-sm shadow-[#7C4DFF]/20 transition-all block"
-                    >
-                      Dashboard →
-                    </Link>
-                    <Link
-                      to={`/compare?a=${student._id}`}
-                      className="py-2 bg-[#E8DEFB] hover:bg-[#C9B6F0] text-[#2B2438] border border-[#C9B6F0] text-xs font-semibold rounded-xl text-center transition-colors block shadow-xs"
-                    >
-                      Compare
-                    </Link>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                  Previous
+                </button>
+                <span className="text-xs font-mono text-[#8A7FA3]">
+                  Page {page} of {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white border border-[#E0D4F7] text-[#2B2438] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                >
+                  Next
+                </button>
+              </div>
+            )}
+          </>
         )}
       </section>
     </div>

@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const Student = require('../models/Student');
 const StatsSnapshot = require('../models/StatsSnapshot');
 const MonthlyRecord = require('../models/MonthlyRecord');
@@ -8,15 +9,169 @@ const { getGfgStats } = require('../services/gfgService');
 const { getCodechefStats } = require('../services/codechefService');
 const { computeCompositeScore } = require('../services/scoringService');
 const { getDisplayName } = require('../utils/studentUtils');
+const { appCache, CACHE_TTL } = require('../utils/cache');
+const { createLimiter } = require('../utils/concurrency');
 
+const PLATFORMS = ['leetcode', 'codeforces', 'github', 'gfg', 'codechef'];
+const refreshLimiter = createLimiter(5);
+const backgroundRefreshInFlight = new Set();
 
+const fetchPlatformMap = async (student, { forceRefresh = false } = {}) => {
+  const fetchers = [
+    { platform: 'leetcode', username: student.leetcodeUsername, fn: getLeetcodeStats },
+    { platform: 'codeforces', username: student.codeforcesUsername, fn: getCodeforcesStats },
+    { platform: 'github', username: student.githubUsername, fn: getGithubStats },
+    { platform: 'gfg', username: student.gfgUsername, fn: getGfgStats },
+    { platform: 'codechef', username: student.codechefUsername, fn: getCodechefStats },
+  ];
+
+  const settled = await Promise.allSettled(
+    fetchers.map(async ({ platform, username, fn }) => {
+      if (!username || !username.trim()) {
+        return { platform, status: 'skipped', data: null };
+      }
+      const data = await fn(username.trim(), { forceRefresh });
+      if (!data || data.rateLimited || data.notFound || data.error) {
+        const errorMsg = data?.message || `Couldn't verify ${platform} username right now`;
+        throw new Error(errorMsg);
+      }
+      return { platform, status: 'fulfilled', data };
+    })
+  );
+
+  return { fetchers, settled };
+};
+
+const getLatestSnapshotsMap = async (studentIds) => {
+  if (!studentIds.length) return new Map();
+
+  const rows = await StatsSnapshot.aggregate([
+    { $match: { studentId: { $in: studentIds } } },
+    { $sort: { fetchedAt: -1 } },
+    {
+      $group: {
+        _id: { studentId: '$studentId', platform: '$platform' },
+        data: { $first: '$data' },
+        fetchedAt: { $first: '$fetchedAt' },
+      },
+    },
+  ]);
+
+  const map = new Map();
+  for (const row of rows) {
+    const sid = String(row._id.studentId);
+    if (!map.has(sid)) {
+      map.set(sid, { stats: {}, latestFetchedAt: 0 });
+    }
+    const entry = map.get(sid);
+    entry.stats[row._id.platform] = row.data;
+    const ts = row.fetchedAt ? new Date(row.fetchedAt).getTime() : 0;
+    if (ts > entry.latestFetchedAt) {
+      entry.latestFetchedAt = ts;
+    }
+  }
+  return map;
+};
+
+const scheduleBackgroundRefresh = (students, snapshotsMap) => {
+  const now = Date.now();
+  const staleStudents = students.filter((s) => {
+    const sid = String(s._id);
+    if (backgroundRefreshInFlight.has(sid)) return false;
+    const hasPlatform =
+      s.leetcodeUsername || s.codeforcesUsername || s.githubUsername || s.gfgUsername || s.codechefUsername;
+    if (!hasPlatform) return false;
+    const entry = snapshotsMap.get(sid);
+    return !entry || now - entry.latestFetchedAt > CACHE_TTL.PROFILE_MS;
+  });
+
+  if (staleStudents.length === 0) return;
+
+  staleStudents.forEach((student) => {
+    const sid = String(student._id);
+    backgroundRefreshInFlight.add(sid);
+    refreshLimiter(async () => {
+      try {
+        const { settled } = await fetchPlatformMap(student, { forceRefresh: false });
+        const snapshotsToInsert = [];
+        const statsObj = {};
+        const updateFields = {};
+
+        settled.forEach((res) => {
+          if (res.status === 'fulfilled' && res.value.status === 'fulfilled') {
+            const { platform, data } = res.value;
+            statsObj[platform] = data;
+            snapshotsToInsert.push({ studentId: student._id, platform, data });
+            if (platform === 'leetcode') {
+              updateFields.leetcodeContestRating = data.contestRating ?? null;
+              updateFields.leetcodeContestGlobalRank = data.contestGlobalRank ?? null;
+              updateFields.leetcodeContestsAttended = data.contestsAttended ?? 0;
+              updateFields.leetcodeContestTopPercentage = data.contestTopPercentage ?? null;
+            }
+          }
+        });
+
+        if (snapshotsToInsert.length > 0) {
+          await StatsSnapshot.insertMany(snapshotsToInsert);
+          updateFields.compositeScore = computeCompositeScore(statsObj);
+          await Student.updateOne({ _id: student._id }, { $set: updateFields });
+          appCache.deleteByPrefix('leaderboard:');
+        }
+      } catch {
+        // Background refresh errors are non-fatal
+      } finally {
+        backgroundRefreshInFlight.delete(sid);
+      }
+    });
+  });
+};
 
 // @desc    Get all students with their latest stats snapshots (Excludes dob, adds disambiguated displayName)
-// @route   GET /api/students
+// @route   GET /api/students OR GET /api/leaderboard
 // @access  Public
 const getAllStudents = async (req, res) => {
   try {
-    const students = await Student.find().sort({ createdAt: -1 });
+    if (mongoose.connection.readyState !== 1) {
+      return res.status(200).json(req.query.page || req.query.limit ? { students: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } } : []);
+    }
+
+    const isPaginated = req.query.page !== undefined || req.query.limit !== undefined;
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 50));
+    const force = req.query.force === 'true';
+
+    const cacheKey = `leaderboard:${req.originalUrl}`;
+    if (!force) {
+      const cached = appCache.get(cacheKey);
+      if (cached) {
+        return res.status(200).json(cached);
+      }
+    }
+
+    const filter = {};
+    if (req.query.college && req.query.college !== 'ALL') {
+      filter.college = req.query.college;
+    }
+    if (req.query.branch && req.query.branch !== 'ALL') {
+      filter.branch = req.query.branch;
+    }
+
+    const [total, students] = await Promise.all([
+      Student.countDocuments(filter),
+      Student.find(filter)
+        .select('-dob')
+        .sort({ compositeScore: -1, createdAt: -1 })
+        .skip(isPaginated ? (page - 1) * limit : 0)
+        .limit(isPaginated ? limit : 200)
+        .lean(),
+    ]);
+
+    if (!students || students.length === 0) {
+      const emptyPayload = isPaginated
+        ? { students: [], pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } }
+        : [];
+      return res.status(200).json(emptyPayload);
+    }
 
     const nameCounts = {};
     students.forEach((s) => {
@@ -24,41 +179,53 @@ const getAllStudents = async (req, res) => {
       nameCounts[nameKey] = (nameCounts[nameKey] || 0) + 1;
     });
 
-    const studentsWithStats = await Promise.all(
-      students.map(async (student) => {
-        const nameKey = (student.name || '').trim().toLowerCase();
-        const isDuplicateName = nameCounts[nameKey] > 1;
-        const displayName = getDisplayName(student, isDuplicateName);
+    const studentIds = students.map((s) => s._id);
+    const snapshotsMap = await getLatestSnapshotsMap(studentIds);
 
-        const platforms = ['leetcode', 'codeforces', 'github', 'gfg', 'codechef'];
-        const snapshots = await Promise.all(
-          platforms.map((platform) =>
-            StatsSnapshot.findOne({ studentId: student._id, platform }).sort({ fetchedAt: -1 })
-          )
-        );
+    const studentsWithStats = students.map((student) => {
+      const nameKey = (student.name || '').trim().toLowerCase();
+      const isDuplicateName = nameCounts[nameKey] > 1;
+      const displayName = getDisplayName(student, isDuplicateName);
 
-        const stats = {
-          leetcode: snapshots[0] ? snapshots[0].data : null,
-          codeforces: snapshots[1] ? snapshots[1].data : null,
-          github: snapshots[2] ? snapshots[2].data : null,
-          gfg: snapshots[3] ? snapshots[3].data : null,
-          codechef: snapshots[4] ? snapshots[4].data : null,
-        };
+      const entry = snapshotsMap.get(String(student._id))?.stats || {};
+      const stats = {
+        leetcode: entry.leetcode || null,
+        codeforces: entry.codeforces || null,
+        github: entry.github || null,
+        gfg: entry.gfg || null,
+        codechef: entry.codechef || null,
+      };
 
-        const compositeScore = computeCompositeScore(stats);
+      const compositeScore = computeCompositeScore(stats);
 
-        return {
-          ...student.toPublicJSON(),
-          displayName,
-          stats,
-          compositeScore,
-        };
-      })
-    );
+      return {
+        ...student,
+        displayName,
+        stats,
+        compositeScore,
+      };
+    });
 
-    res.status(200).json(studentsWithStats);
+    // Trigger non-blocking background refresh for stale snapshots
+    scheduleBackgroundRefresh(students, snapshotsMap);
+
+    const payload = isPaginated
+      ? {
+          students: studentsWithStats,
+          pagination: {
+            page,
+            limit,
+            total,
+            totalPages: Math.ceil(total / limit),
+          },
+        }
+      : studentsWithStats;
+
+    appCache.set(cacheKey, payload, CACHE_TTL.LEADERBOARD_MS);
+    res.status(200).json(payload);
   } catch (error) {
-    res.status(500).json({ message: error.message || 'Server error fetching students' });
+    console.error('Error fetching students:', error.message);
+    res.status(200).json(req.query.page || req.query.limit ? { students: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } } : []);
   }
 };
 
@@ -99,19 +266,14 @@ const getMyStudentProfile = async (req, res) => {
       });
     }
 
-    const platforms = ['leetcode', 'codeforces', 'github', 'gfg', 'codechef'];
-    const snapshots = await Promise.all(
-      platforms.map((platform) =>
-        StatsSnapshot.findOne({ studentId: student._id, platform }).sort({ fetchedAt: -1 })
-      )
-    );
-
+    const snapshotsMap = await getLatestSnapshotsMap([student._id]);
+    const entry = snapshotsMap.get(String(student._id))?.stats || {};
     const stats = {
-      leetcode: snapshots[0] ? snapshots[0].data : null,
-      codeforces: snapshots[1] ? snapshots[1].data : null,
-      github: snapshots[2] ? snapshots[2].data : null,
-      gfg: snapshots[3] ? snapshots[3].data : null,
-      codechef: snapshots[4] ? snapshots[4].data : null,
+      leetcode: entry.leetcode || null,
+      codeforces: entry.codeforces || null,
+      github: entry.github || null,
+      gfg: entry.gfg || null,
+      codechef: entry.codechef || null,
     };
 
     const displayName = getDisplayName(student);
@@ -122,7 +284,6 @@ const getMyStudentProfile = async (req, res) => {
       displayName,
       stats,
       compositeScore,
-      latestSnapshots: snapshots.filter(Boolean),
     });
   } catch (error) {
     res.status(500).json({ message: error.message || 'Server error fetching user profile' });
@@ -238,35 +399,32 @@ const updateMyStudentProfile = async (req, res) => {
 // @access  Public
 const getStudentById = async (req, res) => {
   try {
-    const student = await Student.findById(req.params.id);
+    const student = await Student.findById(req.params.id).select('-dob').lean();
     if (!student) {
       return res.status(404).json({ message: 'Student not found' });
     }
 
-    const platforms = ['leetcode', 'codeforces', 'github', 'gfg', 'codechef'];
-    const snapshots = await Promise.all(
-      platforms.map((platform) =>
-        StatsSnapshot.findOne({ studentId: student._id, platform }).sort({ fetchedAt: -1 })
-      )
-    );
-
+    const snapshotsMap = await getLatestSnapshotsMap([student._id]);
+    const entry = snapshotsMap.get(String(student._id))?.stats || {};
     const stats = {
-      leetcode: snapshots[0] ? snapshots[0].data : null,
-      codeforces: snapshots[1] ? snapshots[1].data : null,
-      github: snapshots[2] ? snapshots[2].data : null,
-      gfg: snapshots[3] ? snapshots[3].data : null,
-      codechef: snapshots[4] ? snapshots[4].data : null,
+      leetcode: entry.leetcode || null,
+      codeforces: entry.codeforces || null,
+      github: entry.github || null,
+      gfg: entry.gfg || null,
+      codechef: entry.codechef || null,
     };
 
     const displayName = getDisplayName(student);
     const compositeScore = computeCompositeScore(stats);
 
+    // Refresh stale stats in background without blocking response
+    scheduleBackgroundRefresh([student], snapshotsMap);
+
     res.status(200).json({
-      ...student.toPublicJSON(),
+      ...student,
       displayName,
       stats,
       compositeScore,
-      latestSnapshots: snapshots.filter(Boolean),
     });
   } catch (error) {
     if (error.kind === 'ObjectId') {
@@ -334,8 +492,8 @@ const incrementProblemsSolved = async (req, res) => {
 };
 
 // @desc    Fetch & refresh stats from platforms and save StatsSnapshot documents
-// @route   POST /api/students/:id/refresh-stats
-// @access  Public
+// @route   POST /api/students/:id/refresh-stats?force=true
+// @access  Private
 const refreshStudentStats = async (req, res) => {
   try {
     const student = await Student.findById(req.params.id);
@@ -343,6 +501,7 @@ const refreshStudentStats = async (req, res) => {
       return res.status(404).json({ message: 'Student not found' });
     }
 
+    const forceRefresh = req.query.force === 'true' || req.body?.force === true;
     const requestedPlatform = req.query.platform || req.body?.platform;
     const directUsername =
       req.body?.username ||
@@ -391,7 +550,7 @@ const refreshStudentStats = async (req, res) => {
           return { platform, status: 'skipped', reason: 'No username configured', data: null };
         }
         const trimmedUser = username.trim();
-        const data = await fn(trimmedUser);
+        const data = await fn(trimmedUser, { forceRefresh });
         if (!data || data.rateLimited || data.notFound || data.error) {
           const platformLabels = {
             leetcode: 'LeetCode',
@@ -406,12 +565,7 @@ const refreshStudentStats = async (req, res) => {
             `Couldn't verify this ${pLabel} username right now, the source may be temporarily unavailable`;
           throw new Error(errorMsg);
         }
-        const snap = await StatsSnapshot.create({
-          studentId: student._id,
-          platform,
-          data,
-        });
-        return { platform, status: 'fulfilled', data, snapshot: snap };
+        return { platform, status: 'fulfilled', data };
       })
     );
 
@@ -420,19 +574,32 @@ const refreshStudentStats = async (req, res) => {
       failed: [],
       skipped: [],
     };
-    const createdSnapshots = [];
+    const snapshotsToInsert = [];
     const responsePayload = {};
+    const statsForScore = {};
 
-    results.forEach((result, idx) => {
+    let studentUpdated = false;
+    for (let idx = 0; idx < results.length; idx++) {
+      const result = results[idx];
       const platform = activeFetchers[idx].platform;
       if (result.status === 'fulfilled') {
         if (result.value.status === 'skipped') {
           summary.skipped.push(platform);
           responsePayload[platform] = null;
         } else {
+          const { data } = result.value;
           summary.succeeded.push(platform);
-          responsePayload[platform] = result.value.data;
-          createdSnapshots.push(result.value.snapshot);
+          responsePayload[platform] = data;
+          statsForScore[platform] = data;
+          snapshotsToInsert.push({ studentId: student._id, platform, data });
+
+          if (platform === 'leetcode' && data) {
+            student.leetcodeContestRating = data.contestRating ?? null;
+            student.leetcodeContestGlobalRank = data.contestGlobalRank ?? null;
+            student.leetcodeContestsAttended = data.contestsAttended ?? 0;
+            student.leetcodeContestTopPercentage = data.contestTopPercentage ?? null;
+            studentUpdated = true;
+          }
         }
       } else {
         summary.failed.push({
@@ -441,7 +608,22 @@ const refreshStudentStats = async (req, res) => {
         });
         responsePayload[platform] = null;
       }
-    });
+    }
+
+    const createdSnapshots = snapshotsToInsert.length > 0 ? await StatsSnapshot.insertMany(snapshotsToInsert) : [];
+
+    if (snapshotsToInsert.length > 0) {
+      const existingMap = await getLatestSnapshotsMap([student._id]);
+      const mergedStats = { ...(existingMap.get(String(student._id))?.stats || {}), ...statsForScore };
+      student.compositeScore = computeCompositeScore(mergedStats);
+      studentUpdated = true;
+    }
+
+    if (studentUpdated) {
+      await student.save();
+    }
+
+    appCache.deleteByPrefix('leaderboard:');
 
     res.status(200).json({
       studentId: student._id,
@@ -454,6 +636,74 @@ const refreshStudentStats = async (req, res) => {
       return res.status(400).json({ message: 'Invalid student ID format' });
     }
     res.status(500).json({ message: error.message || 'Server error refreshing student stats' });
+  }
+};
+
+// @desc    Bulk refresh all students with limited concurrency (5 at a time)
+// @route   POST /api/students/refresh-all?force=true
+// @access  Private
+const refreshAllStudents = async (req, res) => {
+  try {
+    const forceRefresh = req.query.force === 'true' || req.body?.force === true;
+    const students = await Student.find().select('-dob').lean();
+
+    const snapshotsToInsert = [];
+    const bulkOps = [];
+    let refreshedCount = 0;
+
+    await Promise.all(
+      students.map((student) =>
+        refreshLimiter(async () => {
+          const { settled } = await fetchPlatformMap(student, { forceRefresh });
+          const statsObj = {};
+          const setFields = {};
+          let hasNewData = false;
+
+          settled.forEach((result) => {
+            if (result.status === 'fulfilled' && result.value.status === 'fulfilled') {
+              const { platform, data } = result.value;
+              statsObj[platform] = data;
+              snapshotsToInsert.push({ studentId: student._id, platform, data });
+              hasNewData = true;
+              if (platform === 'leetcode') {
+                setFields.leetcodeContestRating = data.contestRating ?? null;
+                setFields.leetcodeContestGlobalRank = data.contestGlobalRank ?? null;
+                setFields.leetcodeContestsAttended = data.contestsAttended ?? 0;
+                setFields.leetcodeContestTopPercentage = data.contestTopPercentage ?? null;
+              }
+            }
+          });
+
+          if (hasNewData) {
+            setFields.compositeScore = computeCompositeScore(statsObj);
+            bulkOps.push({
+              updateOne: {
+                filter: { _id: student._id },
+                update: { $set: setFields },
+              },
+            });
+            refreshedCount++;
+          }
+        })
+      )
+    );
+
+    if (snapshotsToInsert.length > 0) {
+      await StatsSnapshot.insertMany(snapshotsToInsert);
+    }
+    if (bulkOps.length > 0) {
+      await Student.bulkWrite(bulkOps);
+    }
+
+    appCache.deleteByPrefix('leaderboard:');
+
+    res.status(200).json({
+      message: `Refreshed ${refreshedCount} of ${students.length} students`,
+      refreshedCount,
+      totalStudents: students.length,
+    });
+  } catch (error) {
+    res.status(500).json({ message: error.message || 'Server error during bulk refresh' });
   }
 };
 
@@ -471,8 +721,8 @@ const compareStudents = async (req, res) => {
     }
 
     const [studentA, studentB] = await Promise.all([
-      Student.findById(a),
-      Student.findById(b),
+      Student.findById(a).select('-dob').lean(),
+      Student.findById(b).select('-dob').lean(),
     ]);
 
     if (!studentA || !studentB) {
@@ -485,35 +735,24 @@ const compareStudents = async (req, res) => {
       });
     }
 
-    const platforms = ['leetcode', 'codeforces', 'github', 'gfg', 'codechef'];
-
-    const [snapshotsA, snapshotsB] = await Promise.all([
-      Promise.all(
-        platforms.map((platform) =>
-          StatsSnapshot.findOne({ studentId: studentA._id, platform }).sort({ fetchedAt: -1 })
-        )
-      ),
-      Promise.all(
-        platforms.map((platform) =>
-          StatsSnapshot.findOne({ studentId: studentB._id, platform }).sort({ fetchedAt: -1 })
-        )
-      ),
-    ]);
+    const snapshotsMap = await getLatestSnapshotsMap([studentA._id, studentB._id]);
+    const entryA = snapshotsMap.get(String(studentA._id))?.stats || {};
+    const entryB = snapshotsMap.get(String(studentB._id))?.stats || {};
 
     const statsA = {
-      leetcode: snapshotsA[0] ? snapshotsA[0].data : null,
-      codeforces: snapshotsA[1] ? snapshotsA[1].data : null,
-      github: snapshotsA[2] ? snapshotsA[2].data : null,
-      gfg: snapshotsA[3] ? snapshotsA[3].data : null,
-      codechef: snapshotsA[4] ? snapshotsA[4].data : null,
+      leetcode: entryA.leetcode || null,
+      codeforces: entryA.codeforces || null,
+      github: entryA.github || null,
+      gfg: entryA.gfg || null,
+      codechef: entryA.codechef || null,
     };
 
     const statsB = {
-      leetcode: snapshotsB[0] ? snapshotsB[0].data : null,
-      codeforces: snapshotsB[1] ? snapshotsB[1].data : null,
-      github: snapshotsB[2] ? snapshotsB[2].data : null,
-      gfg: snapshotsB[3] ? snapshotsB[3].data : null,
-      codechef: snapshotsB[4] ? snapshotsB[4].data : null,
+      leetcode: entryB.leetcode || null,
+      codeforces: entryB.codeforces || null,
+      github: entryB.github || null,
+      gfg: entryB.gfg || null,
+      codechef: entryB.codechef || null,
     };
 
     const displayNameA = getDisplayName(studentA);
@@ -524,13 +763,13 @@ const compareStudents = async (req, res) => {
 
     res.status(200).json({
       studentA: {
-        ...studentA.toPublicJSON(),
+        ...studentA,
         displayName: displayNameA,
         stats: statsA,
         compositeScore: compositeScoreA,
       },
       studentB: {
-        ...studentB.toPublicJSON(),
+        ...studentB,
         displayName: displayNameB,
         stats: statsB,
         compositeScore: compositeScoreB,
@@ -553,13 +792,14 @@ const getMonthlyTopPerformers = async (req, res) => {
 
     // If no month is provided, default to current month or latest available month in DB
     if (!month) {
-      const latestRecord = await MonthlyRecord.findOne().sort({ month: -1 });
+      const latestRecord = await MonthlyRecord.findOne().sort({ month: -1 }).lean();
       month = latestRecord ? latestRecord.month : new Date().toISOString().slice(0, 7);
     }
 
     const records = await MonthlyRecord.find({ month })
-      .populate('studentId')
-      .sort({ compositeScore: -1 });
+      .populate({ path: 'studentId', select: '-dob' })
+      .sort({ compositeScore: -1 })
+      .lean();
 
     // Filter valid records where student exists
     const validRecords = records.filter((r) => r.studentId);
@@ -626,6 +866,7 @@ module.exports = {
   getStudentById,
   incrementProblemsSolved,
   refreshStudentStats,
+  refreshAllStudents,
   compareStudents,
   getMonthlyTopPerformers,
 };

@@ -71,10 +71,31 @@ const studentSchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
+    leetcodeContestRating: {
+      type: Number,
+      default: null,
+    },
+    leetcodeContestGlobalRank: {
+      type: Number,
+      default: null,
+    },
+    leetcodeContestsAttended: {
+      type: Number,
+      default: 0,
+    },
+    leetcodeContestTopPercentage: {
+      type: Number,
+      default: null,
+    },
     problemsSolved: {
       type: Number,
       default: 0,
       min: 0,
+    },
+    compositeScore: {
+      type: Number,
+      default: 0,
+      index: true,
     },
     createdAt: {
       type: Date,
@@ -85,6 +106,11 @@ const studentSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+
+studentSchema.index({ college: 1 });
+studentSchema.index({ branch: 1 });
+studentSchema.index({ compositeScore: -1 });
+studentSchema.index({ createdAt: -1 });
 
 // Method to return public JSON representation (excludes dob)
 studentSchema.methods.toPublicJSON = function () {

@@ -426,6 +426,14 @@ export default function Compare() {
     const leetcodeA = hasLeetcodeA ? a.stats?.leetcode?.totalSolved || 0 : null;
     const leetcodeB = hasLeetcodeB ? b.stats?.leetcode?.totalSolved || 0 : null;
 
+    const leetcodeRatingA = hasLeetcodeA
+      ? (a.stats?.leetcode?.contestRating ?? a.leetcodeContestRating ?? null)
+      : null;
+    const leetcodeRatingB = hasLeetcodeB
+      ? (b.stats?.leetcode?.contestRating ?? b.leetcodeContestRating ?? null)
+      : null;
+    const leetcodeRatingComparable = leetcodeRatingA !== null && leetcodeRatingB !== null;
+
     const hasCodeforcesA = Boolean(a.codeforcesUsername && a.stats?.codeforces);
     const hasCodeforcesB = Boolean(b.codeforcesUsername && b.stats?.codeforces);
     const codeforcesComparable = hasCodeforcesA && hasCodeforcesB;
@@ -519,6 +527,14 @@ export default function Compare() {
         valB: leetcodeB,
         comparable: leetcodeComparable,
         unit: 'problems',
+      },
+      {
+        id: 'leetcode_contest',
+        label: 'LeetCode Contest Rating',
+        valA: leetcodeRatingA,
+        valB: leetcodeRatingB,
+        comparable: leetcodeRatingComparable,
+        unit: 'pts',
       },
       {
         id: 'codeforces',
@@ -1034,7 +1050,9 @@ export default function Compare() {
                         >
                           <div>
                             {isMissingA ? (
-                              <span className="text-xs font-mono text-[#8A7FA3] italic">No data</span>
+                              <span className="text-xs font-mono text-[#8A7FA3] italic">
+                                {id === 'leetcode_contest' ? 'Unrated' : 'No data'}
+                              </span>
                             ) : (
                               <div className="flex items-baseline gap-1">
                                 <span
@@ -1097,7 +1115,9 @@ export default function Compare() {
 
                           <div>
                             {isMissingB ? (
-                              <span className="text-xs font-mono text-[#8A7FA3] italic">No data</span>
+                              <span className="text-xs font-mono text-[#8A7FA3] italic">
+                                {id === 'leetcode_contest' ? 'Unrated' : 'No data'}
+                              </span>
                             ) : (
                               <div className="flex items-baseline justify-end gap-1">
                                 <span

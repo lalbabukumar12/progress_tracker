@@ -32,7 +32,7 @@ const monthlyRecordSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
-
+//
 // Ensure one record per student per month
 monthlyRecordSchema.index({ studentId: 1, month: 1 }, { unique: true });
 monthlyRecordSchema.index({ month: 1, compositeScore: -1 });

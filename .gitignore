@@ -27,4 +27,8 @@ pnpm-debug.log*
 .vscode/
 .idea/
 .DS_Store
-Thumbs.db
+# Local database
+.mongo-data/
+*.sqlite
+*.db
+data/

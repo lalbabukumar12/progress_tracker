@@ -1,22 +1,29 @@
-const axios = require('axios');
+const { httpClient } = require('../utils/httpClient');
+const { appCache, CACHE_TTL } = require('../utils/cache');
 
 /**
- * Fetch CodeChef statistics for a user with detailed server logging and multiple strategies
+ * Fetch CodeChef statistics for a user
  * @param {string} username - CodeChef username/handle
+ * @param {Object} [options] - { forceRefresh?: boolean }
  * @returns {Promise<Object|null>} Normalized stats object or null on failure
  */
-const getCodechefStats = async (username) => {
+const getCodechefStats = async (username, options = {}) => {
   if (!username || typeof username !== 'string' || !username.trim()) {
     return null;
   }
 
   const user = username.trim();
+  const cacheKey = `profile:codechef:${user.toLowerCase()}`;
+  if (!options.forceRefresh) {
+    const cached = appCache.get(cacheKey);
+    if (cached) return cached;
+  }
+
   const directUrl = `https://www.codechef.com/users/${encodeURIComponent(user)}`;
 
-  // Strategy 1: Direct profile page scraping with full browser headers
+  // Strategy 1: Direct profile page scraping
   try {
-    console.log(`[CodeChef Service] Fetching direct profile URL: ${directUrl}`);
-    const response = await axios.get(directUrl, {
+    const response = await httpClient.get(directUrl, {
       headers: {
         'User-Agent':
           'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
@@ -32,7 +39,6 @@ const getCodechefStats = async (username) => {
         'Sec-Fetch-User': '?1',
         'Upgrade-Insecure-Requests': '1',
       },
-      timeout: 10000,
     });
 
     const html = response.data;
@@ -110,10 +116,7 @@ const getCodechefStats = async (username) => {
       }
 
       if (foundData || rating > 0 || problemsSolved > 0) {
-        console.log(
-          `[CodeChef Service] Successfully parsed direct profile for '${user}': rating=${rating}, stars=${stars}, rank=${globalRank}, solved=${problemsSolved}`
-        );
-        return {
+        const result = {
           rating: Number(rating) || 0,
           stars,
           globalRank: Number(globalRank) || 0,
@@ -121,34 +124,21 @@ const getCodechefStats = async (username) => {
           highestRating: Number(highestRating || rating) || 0,
           username: user,
         };
+        appCache.set(cacheKey, result, CACHE_TTL.PROFILE_MS);
+        return result;
       }
-
-      console.warn(
-        `[CodeChef Service] Direct scrape yielded no stats for '${user}'. URL: ${directUrl} | Status: ${response.status} | Response preview: ${html.slice(0, 500)}`
-      );
     }
   } catch (error) {
-    const statusCode = error.response?.status || 'NO_STATUS';
-    const preview = typeof error.response?.data === 'string'
-      ? error.response.data.slice(0, 500)
-      : error.response?.data
-      ? JSON.stringify(error.response.data).slice(0, 500)
-      : error.message;
-
-    console.warn(
-      `[CodeChef Service] Direct fetch failed for '${user}'. Requested URL: ${directUrl} | HTTP Status: ${statusCode} | Error: ${error.message} | Response Body (first 500 chars): ${preview}`
-    );
+    console.warn(`[CodeChef Service] Direct fetch failed for '${user}': ${error.message}`);
   }
 
   // Strategy 2: Community API Fallback (codechef-api)
   const apiUrl = `https://codechef-api.vercel.app/handle/${encodeURIComponent(user)}`;
   try {
-    console.log(`[CodeChef Service] Attempting API fallback: ${apiUrl}`);
-    const res = await axios.get(apiUrl, { timeout: 6000 });
+    const res = await httpClient.get(apiUrl);
     if (res.data && (res.data.currentRating || res.data.rating || res.data.stars)) {
       const data = res.data;
-      console.log(`[CodeChef Service] Community API succeeded for '${user}'`);
-      return {
+      const result = {
         rating: Number(data.currentRating || data.rating) || 0,
         stars: typeof data.stars === 'string' ? data.stars : `${data.stars || 1}★`,
         globalRank: Number(data.globalRank || data.global_rank) || 0,
@@ -156,18 +146,11 @@ const getCodechefStats = async (username) => {
         highestRating: Number(data.highestRating || data.maxRating) || 0,
         username: user,
       };
+      appCache.set(cacheKey, result, CACHE_TTL.PROFILE_MS);
+      return result;
     }
   } catch (apiErr) {
-    const statusCode = apiErr.response?.status || 'NO_STATUS';
-    const preview = typeof apiErr.response?.data === 'string'
-      ? apiErr.response.data.slice(0, 500)
-      : apiErr.response?.data
-      ? JSON.stringify(apiErr.response.data).slice(0, 500)
-      : apiErr.message;
-
-    console.warn(
-      `[CodeChef Service] Community API fallback failed for '${user}'. Requested URL: ${apiUrl} | HTTP Status: ${statusCode} | Response Body: ${preview}`
-    );
+    console.warn(`[CodeChef Service] Community API fallback failed for '${user}': ${apiErr.message}`);
   }
 
   console.warn(`[CodeChef Service] All fetch strategies failed for CodeChef user '${user}'`);

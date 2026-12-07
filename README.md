@@ -213,10 +213,14 @@ node server/scripts/computeMonthlyTopPerformers.js
 
 ---
 
-## By--
+## 👥 Contributors
 
 - **Lalbabu Kumar**
+- **Krishna Gupta**
+- **Kushagra Mishra**
+- **Gyanendra Singh**
 
 ---
 
 *Progress Tracker &copy; 2026. Built for competitive programmers and student developers.*
+

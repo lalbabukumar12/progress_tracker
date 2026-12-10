@@ -3,8 +3,7 @@
 > A unified full-stack platform for aggregating, comparing, and tracking competitive programming and open-source progress across LeetCode, Codeforces, GeeksforGeeks, CodeChef, and GitHub..
 
 ---
-## LIVE LINK  [https://progress-tracker-qls3-git-main-lalbabukumar12.vercel.app/](https://progress-tracker-theta-nine.vercel.app/leaderboard)
-## 🚀 Features
+ 🚀 Features
 
 
 - **Multi-Platform Sync**: Aggregates live student progress across **LeetCode**, **Codeforces**, **GeeksforGeeks**, **CodeChef**, and **GitHub**. Each platform scraper and API client runs in an isolated, fault-tolerant worker so that network failures on one platform never disrupt others.

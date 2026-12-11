@@ -1,6 +1,6 @@
 # Progress Tracker
 
-> A unified full-stack platform for aggregating, comparing, and tracking competitive programming and open-source progress across LeetCode, Codeforces, GeeksforGeeks, CodeChef, and GitHub..
+> A unified full-stack platform for aggregating, comparing, and tracking competitive programming and open-source progress across LeetCode, Codeforces, GeeksforGeeks, CodeChef, and GitHub.
 
 ---
  🚀 Features

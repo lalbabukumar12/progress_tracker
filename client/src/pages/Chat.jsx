@@ -55,7 +55,7 @@ export default function Chat() {
     fetchHistory();
 
     // 2. Initialize Socket.IO connection
-    const socket = io(API_BASE_URL, {
+    const socket = io(API_BASE_URL || undefined, {
       auth: { token },
       transports: ['websocket', 'polling'],
       reconnectionAttempts: 5,

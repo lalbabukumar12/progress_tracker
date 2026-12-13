@@ -68,8 +68,7 @@ app.use(
         !origin ||
         process.env.NODE_ENV !== 'production' ||
         allowedOrigins.length === 0 ||
-        allowedOrigins.includes(origin) ||
-        (process.env.VERCEL && origin.endsWith('.vercel.app'))
+        allowedOrigins.includes(origin)
       ) {
         return callback(null, true);
       }

@@ -37,7 +37,6 @@ Instead of switching across multiple coding platforms to track progress, Progres
 
 ```text
 progress-tracker/
-├── api/                         # Vercel serverless entry point
 ├── client/                      # React + Vite frontend
 │   ├── src/
 │   │   ├── components/          # Navbar, ThemeSwitcher, SkeletonLoader, MultiSelectDropdown
@@ -47,10 +46,8 @@ progress-tracker/
 │   │   └── utils/               # Cached query hook & debounce hook
 │   ├── .env.example
 │   ├── package.json
-│   ├── vercel.json
 │   └── vite.config.js
 ├── server/                      # Express + Socket.IO backend
-│   ├── scripts/                 # Utility scripts (computeMonthlyTopPerformers.js)
 │   └── src/
 │       ├── config/              # DB connection & scoring weights
 │       ├── controllers/         # Auth, student, and code execution controllers
@@ -61,8 +58,7 @@ progress-tracker/
 │       ├── utils/               # HTTP client, TTL cache, concurrency limiter, helpers
 │       ├── index.js             # Express app & production static server
 │       └── socket.js            # Socket.IO server
-├── package.json
-└── vercel.json
+└── package.json
 ```
 
 ---
@@ -116,14 +112,6 @@ npm run dev
 ```bash
 npm run build --prefix client
 NODE_ENV=production npm start
-```
-
-### 5. Optional Scripts
-
-Compute monthly top performers and score deltas:
-
-```bash
-node server/scripts/computeMonthlyTopPerformers.js
 ```
 
 ---

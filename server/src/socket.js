@@ -9,14 +9,18 @@ const ChatMessage = require('./models/ChatMessage');
  * @returns {Server}
  */
 const initSocketServer = (httpServer) => {
-  const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
-    .split(',')
-    .map((o) => o.trim())
-    .filter(Boolean);
+  const allowedOrigins = [
+    'http://localhost:5173',
+    'https://progress-tracker-ik5n.vercel.app',
+    ...(process.env.CLIENT_URL || '')
+      .split(',')
+      .map((o) => o.trim())
+      .filter(Boolean),
+  ];
 
   const io = new Server(httpServer, {
     cors: {
-      origin: process.env.NODE_ENV === 'production' ? allowedOrigins : '*',
+      origin: allowedOrigins,
       methods: ['GET', 'POST'],
       credentials: true,
     },

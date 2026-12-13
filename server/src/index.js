@@ -52,34 +52,20 @@ const publicCache = (maxAgeSeconds = 60) => (req, res, next) => {
 };
 
 // CORS configuration
-const allowedOrigins = (process.env.CLIENT_URL || '')
-  .split(',')
-  .map((o) => o.trim())
-  .filter(Boolean);
+const allowedOrigins = [
+  'http://localhost:5173',
+  'https://progress-tracker-ik5n.vercel.app',
+  ...(process.env.CLIENT_URL || '')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean),
+];
 
-if (process.env.VERCEL_URL) {
-  allowedOrigins.push(`https://${process.env.VERCEL_URL}`);
-}
-
-app.use(
-  cors({
-    origin: (origin, callback) => {
-      if (
-        !origin ||
-        process.env.NODE_ENV !== 'production' ||
-        allowedOrigins.length === 0 ||
-        allowedOrigins.includes(origin)
-      ) {
-        return callback(null, true);
-      }
-      return callback(new Error('Not allowed by CORS'));
-    },
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
-    credentials: true,
-  })
-);
-app.options('*', cors());
+app.use(cors({
+  origin: allowedOrigins,
+  credentials: true,
+}));
+app.options('*', cors({ origin: allowedOrigins, credentials: true }));
 
 // Body parser
 app.use(express.json({ limit: '1mb' }));

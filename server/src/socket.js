@@ -9,10 +9,16 @@ const ChatMessage = require('./models/ChatMessage');
  * @returns {Server}
  */
 const initSocketServer = (httpServer) => {
+  const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+
   const io = new Server(httpServer, {
     cors: {
-      origin: '*',
+      origin: process.env.NODE_ENV === 'production' ? allowedOrigins : '*',
       methods: ['GET', 'POST'],
+      credentials: true,
     },
     pingTimeout: 60000,
   });

@@ -2,7 +2,7 @@
   "name": "progress-tracker-root",
   "version": "1.0.0",
   "private": true,
-  "main": "api/index.js",
+  "main": "server/src/index.js",
   "workspaces": [
     "server",
     "client"

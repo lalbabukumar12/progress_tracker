@@ -1,4 +1,5 @@
 const path = require('path');
+const fs = require('fs');
 const http = require('http');
 const express = require('express');
 const cors = require('cors');
@@ -15,15 +16,21 @@ const { initSocketServer } = require('./socket');
 const { handleCodeExecution } = require('./controllers/executeController');
 const { getMonthlyTopPerformers, getAllStudents } = require('./controllers/studentController');
 const { protect } = require('./middleware/authMiddleware');
+const { createRateLimiter } = require('./middleware/rateLimit');
 
 // Load environment variables from server/.env
 dotenv.config({ path: path.join(__dirname, '../.env') });
+
+if (!process.env.JWT_SECRET) {
+  console.warn('Warning: JWT_SECRET is not set in environment variables. Auth endpoints will reject tokens.');
+}
 
 // Connect to MongoDB once at startup
 connectDB();
 
 const app = express();
 const server = http.createServer(app);
+app.set('trust proxy', 1);
 
 // Security & compression middleware
 app.set('etag', 'weak');
@@ -44,10 +51,20 @@ const publicCache = (maxAgeSeconds = 60) => (req, res, next) => {
   next();
 };
 
-// CORS configuration (allow cross-origin API requests on Vercel)
+// CORS configuration
+const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+
 app.use(
   cors({
-    origin: '*',
+    origin: (origin, callback) => {
+      if (!origin || process.env.NODE_ENV !== 'production' || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+      return callback(new Error('Not allowed by CORS'));
+    },
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
     credentials: true,
@@ -56,7 +73,7 @@ app.use(
 app.options('*', cors());
 
 // Body parser
-app.use(express.json());
+app.use(express.json({ limit: '1mb' }));
 
 // Database connection check middleware for API calls
 app.use('/api', async (req, res, next) => {
@@ -78,7 +95,7 @@ app.use('/api', async (req, res, next) => {
   next();
 });
 
-// Root welcome / health route for Vercel
+// Root welcome / health route
 app.get('/', (req, res) => {
   res.status(200).json({
     status: 'OK',
@@ -104,7 +121,22 @@ app.get('/api/leaderboard', publicCache(60), getAllStudents);
 app.use('/api/contests', publicCache(300), contestRoutes);
 app.use('/api/chat', chatRoutes);
 app.get('/api/monthly-top-performers', publicCache(120), getMonthlyTopPerformers);
-app.post('/api/execute', protect, handleCodeExecution);
+const executeLimiter = createRateLimiter({
+  windowMs: 5 * 60 * 1000,
+  max: 30,
+  message: 'Code execution rate limit exceeded. Please wait a few minutes.',
+});
+app.post('/api/execute', protect, executeLimiter, handleCodeExecution);
+
+// Serve built frontend in production when client/dist exists
+const clientDistPath = path.join(__dirname, '../../client/dist');
+if (process.env.NODE_ENV === 'production' && fs.existsSync(path.join(clientDistPath, 'index.html'))) {
+  app.use(express.static(clientDistPath, { maxAge: '7d' }));
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api')) return next();
+    res.sendFile(path.join(clientDistPath, 'index.html'));
+  });
+}
 
 // 404 handler for unknown routes
 app.use((req, res) => {
@@ -123,22 +155,35 @@ app.use((err, req, res, next) => {
   });
 });
 
-// Initialize Socket.IO only for non-serverless long-running node processes
-let io;
-if (!process.env.VERCEL) {
-  try {
-    io = initSocketServer(server);
-  } catch (err) {
-    console.warn('Socket.IO initialization skipped or failed:', err.message);
-  }
+// Initialize Socket.IO
+try {
+  initSocketServer(server);
+} catch (err) {
+  console.warn('Socket.IO initialization skipped or failed:', err.message);
 }
 
 const PORT = process.env.PORT || 5000;
 
-if (!process.env.VERCEL) {
+if (require.main === module) {
   server.listen(PORT, () => {
     console.log(`Server & Socket.IO running on port ${PORT}`);
   });
+
+  const gracefulShutdown = async (signal) => {
+    console.log(`${signal} received. Shutting down gracefully...`);
+    server.close(async () => {
+      try {
+        await mongoose.connection.close();
+      } catch {
+        // ignore close errors
+      }
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(1), 10000).unref();
+  };
+
+  process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+  process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
 }
 
 module.exports = app;

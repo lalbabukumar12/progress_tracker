@@ -1,117 +1,127 @@
 @import "tailwindcss";
 
 /* ----------------------------------------------------
-   Two-Way Theme System (CSS Custom Properties)
+   Take Forward Dark Academia Design System
    Scoped to [data-theme] on the root element (:root / html)
    ---------------------------------------------------- */
 
 :root,
 [data-theme="dark"] {
-  /* DARK MODE (Default) */
-  --bg-primary: #121212;
-  --bg-card: #1E1E1E;
-  --bg-card-hover: #262626;
-  --bg-surface: #181818;
-  --bg-input: #26262B;
-  --bg-input-focus: #2E2E34;
-  --bg-badge: #2D263D;
-  --bg-badge-hover: #382F4D;
-  --border-card: #2E2E34;
-  --border-subtle: #27272C;
-  --border-muted: #383842;
-  --border-badge: #4B3F68;
-  --text-main: #EDEDED;
-  --text-muted: #A0A0A0;
-  --text-subtle: #75757E;
-  --navbar-bg: rgba(26, 26, 28, 0.92);
-  --shadow-color: rgba(0, 0, 0, 0.5);
-  --toast-bg: #1E1E1E;
-  --toast-text: #EDEDED;
-  --toast-border: #2E2E34;
+  /* DARK MODE (Default - Take Forward Dark Academia) */
+  --bg-primary: #070709;
+  --bg-card: #0d0f18;
+  --bg-card-hover: #13161b;
+  --bg-surface: #0d0f18;
+  --bg-input: #0d0f12;
+  --bg-input-focus: #13161b;
+  --bg-badge: #10131a;
+  --bg-badge-hover: #191d25;
+  --border-card: rgba(255, 255, 255, 0.12);
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-muted: rgba(255, 255, 255, 0.12);
+  --border-badge: rgba(98, 132, 181, 0.35);
+  --text-main: #fcfcfd;
+  --text-muted: #9aa3b2;
+  --text-subtle: #cfcfcf;
+  --navbar-bg: rgba(7, 7, 9, 0.88);
+  --shadow-color: rgba(0, 0, 0, 0.45);
+  --toast-bg: #0d0f18;
+  --toast-text: #fcfcfd;
+  --toast-border: rgba(255, 255, 255, 0.12);
 
   /* Chart Colors */
   --chart-grid: rgba(255, 255, 255, 0.08);
-  --chart-ticks: #A0A0A0;
-  --chart-tooltip-bg: #1E1E1E;
-  --chart-tooltip-text: #EDEDED;
-  --chart-tooltip-muted: #A0A0A0;
-  --chart-tooltip-border: #2E2E34;
-  --chart-doughnut-border: #1E1E1E;
+  --chart-ticks: #9aa3b2;
+  --chart-tooltip-bg: #0d0f18;
+  --chart-tooltip-text: #fcfcfd;
+  --chart-tooltip-muted: #9aa3b2;
+  --chart-tooltip-border: rgba(255, 255, 255, 0.12);
+  --chart-doughnut-border: #0d0f18;
 
   /* Scrollbars */
-  --scrollbar-track: #121212;
-  --scrollbar-thumb: #35353D;
-  --scrollbar-thumb-hover: #7C4DFF;
+  --scrollbar-track: #070709;
+  --scrollbar-thumb: #191d25;
+  --scrollbar-thumb-hover: #327cf6;
 
-  /* Accents & Status (Preserved across themes) */
-  --accent-primary: #7C4DFF;
-  --accent-hover: #6C3CE9;
-  --accent-secondary: #4B3F68;
-  --accent-secondary-bg: #2D263D;
-  --success: #27AE60;
-  --warning: #F39C12;
-  --error: #E74C3C;
+  /* Accents & Status */
+  --accent-primary: #327cf6;
+  --accent-hover: #2d6fe0;
+  --accent-secondary: #6284b5;
+  --accent-tertiary: #ec753d;
+  --accent-secondary-bg: #10131a;
+  --success: #3ddc97;
+  --warning: #ec753d;
+  --error: #ff5a5f;
 }
 
 [data-theme="light"] {
   /* LIGHT MODE */
-  --bg-primary: #FAFAFA;
-  --bg-card: #FFFFFF;
-  --bg-card-hover: #FAF8FE;
-  --bg-surface: #F3EFFB;
-  --bg-input: #FAF8FE;
-  --bg-input-focus: #FFFFFF;
-  --bg-badge: #E8DEFB;
-  --bg-badge-hover: #DED0F7;
-  --border-card: #E0D4F7;
-  --border-subtle: #EBE3F8;
-  --border-muted: #E5DBF5;
-  --border-badge: #C9B6F0;
-  --text-main: #1B1B1B;
-  --text-muted: #6B6B6B;
-  --text-subtle: #8A7FA3;
-  --navbar-bg: rgba(255, 255, 255, 0.95);
-  --shadow-color: rgba(124, 77, 255, 0.08);
-  --toast-bg: #FFFFFF;
-  --toast-text: #1B1B1B;
-  --toast-border: #E0D4F7;
+  --bg-primary: #f8fafc;
+  --bg-card: #ffffff;
+  --bg-card-hover: #f1f5f9;
+  --bg-surface: #f1f5f9;
+  --bg-input: #f8fafc;
+  --bg-input-focus: #ffffff;
+  --bg-badge: #eff6ff;
+  --bg-badge-hover: #dbeafe;
+  --border-card: #e2e8f0;
+  --border-subtle: #eef2f6;
+  --border-muted: #cbd5e1;
+  --border-badge: #bfdbfe;
+  --text-main: #0f172a;
+  --text-muted: #475569;
+  --text-subtle: #64748b;
+  --navbar-bg: rgba(255, 255, 255, 0.94);
+  --shadow-color: rgba(50, 124, 246, 0.08);
+  --toast-bg: #ffffff;
+  --toast-text: #0f172a;
+  --toast-border: #e2e8f0;
 
   /* Chart Colors */
-  --chart-grid: rgba(224, 212, 247, 0.6);
-  --chart-ticks: #6B6B6B;
-  --chart-tooltip-bg: #FFFFFF;
-  --chart-tooltip-text: #1B1B1B;
-  --chart-tooltip-muted: #6B6B6B;
-  --chart-tooltip-border: #E0D4F7;
-  --chart-doughnut-border: #FFFFFF;
+  --chart-grid: rgba(148, 163, 184, 0.25);
+  --chart-ticks: #475569;
+  --chart-tooltip-bg: #ffffff;
+  --chart-tooltip-text: #0f172a;
+  --chart-tooltip-muted: #475569;
+  --chart-tooltip-border: #e2e8f0;
+  --chart-doughnut-border: #ffffff;
 
   /* Scrollbars */
-  --scrollbar-track: #FAFAFA;
-  --scrollbar-thumb: #C9B6F0;
-  --scrollbar-thumb-hover: #7C4DFF;
+  --scrollbar-track: #f8fafc;
+  --scrollbar-thumb: #cbd5e1;
+  --scrollbar-thumb-hover: #327cf6;
 
   /* Accents & Status */
-  --accent-primary: #7C4DFF;
-  --accent-hover: #6C3CE9;
-  --accent-secondary: #C9B6F0;
-  --accent-secondary-bg: #E8DEFB;
-  --success: #27AE60;
-  --warning: #F39C12;
-  --error: #E74C3C;
+  --accent-primary: #327cf6;
+  --accent-hover: #2d6fe0;
+  --accent-secondary: #6284b5;
+  --accent-tertiary: #ec753d;
+  --accent-secondary-bg: #eff6ff;
+  --success: #16a34a;
+  --warning: #ea580c;
+  --error: #dc2626;
 }
 
 /* ----------------------------------------------------
-   Base Document & Elements Styling
+   Base Document & Typography
    ---------------------------------------------------- */
 
 html, body {
   background-color: var(--bg-primary);
   color: var(--text-main);
   min-height: 100vh;
-  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: "DM Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  letter-spacing: 0.02em;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+button,
+nav a,
+nav button,
+label {
+  font-family: "Geist", "DM Sans", ui-sans-serif, system-ui, sans-serif;
 }
 
 /* Smooth theme transitions */
@@ -140,7 +150,6 @@ nav, main, section, div, header, input, select, textarea, button, table, tr, th,
 
 /* ----------------------------------------------------
    Centralized CSS Variable Utility Class Mappings
-   Allows all components across the app to inherit theme colors
    ---------------------------------------------------- */
 
 /* Page & Container Backgrounds */
@@ -195,6 +204,32 @@ nav.bg-white {
   background-color: var(--bg-badge-hover) !important;
 }
 
+/* Primary Accent (Hailey Blue #327cf6) */
+.bg-\[\#7C4DFF\] {
+  background-color: var(--accent-primary) !important;
+}
+
+.hover\:bg-\[\#6C3CE9\]:hover,
+.hover\:bg-\[\#7C4DFF\]:hover {
+  background-color: var(--accent-hover) !important;
+}
+
+.text-\[\#7C4DFF\],
+.hover\:text-\[\#7C4DFF\]:hover,
+.group:hover .group-hover\:text-\[\#7C4DFF\] {
+  color: var(--accent-primary) !important;
+}
+
+.border-\[\#7C4DFF\],
+.hover\:border-\[\#7C4DFF\]:hover,
+.focus\:border-\[\#7C4DFF\]:focus {
+  border-color: var(--accent-primary) !important;
+}
+
+.focus\:ring-\[\#7C4DFF\]:focus {
+  --tw-ring-color: var(--accent-primary) !important;
+}
+
 /* Typography Colors */
 .text-\[\#2B2438\],
 .text-main {
@@ -219,6 +254,15 @@ nav.bg-white {
   color: var(--text-subtle) !important;
 }
 
+/* Semantic Status Colors */
+.text-\[\#27AE60\] {
+  color: var(--success) !important;
+}
+
+.text-\[\#E74C3C\] {
+  color: var(--error) !important;
+}
+
 /* Borders */
 .border-\[\#E0D4F7\],
 .border-\[\#EBE3F8\],
@@ -235,7 +279,8 @@ nav.bg-white {
 }
 
 .border-\[\#C9B6F0\],
-.border-badge {
+.border-badge,
+.hover\:border-\[\#C9B6F0\]:hover {
   border-color: var(--border-badge) !important;
 }
 
@@ -247,6 +292,6 @@ nav.bg-white {
 
 /* Selection */
 ::selection {
-  background-color: rgba(124, 77, 255, 0.35);
+  background-color: rgba(50, 124, 246, 0.35);
   color: var(--text-main);
 }

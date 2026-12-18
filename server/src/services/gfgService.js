@@ -1,5 +1,16 @@
 const { httpClient } = require('../utils/httpClient');
 const { appCache, CACHE_TTL } = require('../utils/cache');
+const { scrapeStructuredJson } = require('../utils/contextClient');
+
+const GFG_PROFILE_SCHEMA = {
+  type: 'object',
+  properties: {
+    codingScore: { type: ['number', 'null'] },
+    problemsSolved: { type: ['number', 'null'] },
+    instituteRank: { type: ['number', 'null'] },
+  },
+  required: ['codingScore', 'problemsSolved', 'instituteRank'],
+};
 
 /**
  * Fetch GeeksforGeeks statistics for a user using direct RSC parsing with parallel community API fallbacks
@@ -101,7 +112,26 @@ const getGfgStats = async (username, options = {}) => {
     console.warn(`[GFG Service] Direct fetch failed for '${user}': ${error.message}`);
   }
 
-  // Strategy 2: Run community API fallbacks in parallel and take the first valid result
+  // Strategy 2: Context.dev structured JSON extraction (handles JS-rendered profiles)
+  const extracted = await scrapeStructuredJson({
+    url: directUrl,
+    schema: GFG_PROFILE_SCHEMA,
+    instructions:
+      'Extract codingScore (overall coding score), problemsSolved (total problems solved), and instituteRank (institute rank number) from this GeeksforGeeks user profile. Return null for any field not visible on the page.',
+  });
+
+  if (extracted && (extracted.codingScore !== null || extracted.problemsSolved !== null)) {
+    const result = {
+      codingScore: Number(extracted.codingScore) || 0,
+      problemsSolved: Number(extracted.problemsSolved) || 0,
+      instituteRank: Number(extracted.instituteRank) || 0,
+      username: user,
+    };
+    appCache.set(cacheKey, result, CACHE_TTL.PROFILE_MS);
+    return result;
+  }
+
+  // Strategy 3: Run community API fallbacks in parallel and take the first valid result
   const encodedUser = encodeURIComponent(user);
   const fallbackFetchers = [
     async () => {

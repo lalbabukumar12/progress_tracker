@@ -1,5 +1,18 @@
 const { httpClient } = require('../utils/httpClient');
 const { appCache, CACHE_TTL } = require('../utils/cache');
+const { scrapeStructuredJson } = require('../utils/contextClient');
+
+const CODECHEF_PROFILE_SCHEMA = {
+  type: 'object',
+  properties: {
+    rating: { type: ['number', 'null'] },
+    stars: { type: ['string', 'null'] },
+    globalRank: { type: ['number', 'null'] },
+    problemsSolved: { type: ['number', 'null'] },
+    highestRating: { type: ['number', 'null'] },
+  },
+  required: ['rating', 'stars', 'globalRank', 'problemsSolved', 'highestRating'],
+};
 
 /**
  * Fetch CodeChef statistics for a user
@@ -132,7 +145,31 @@ const getCodechefStats = async (username, options = {}) => {
     console.warn(`[CodeChef Service] Direct fetch failed for '${user}': ${error.message}`);
   }
 
-  // Strategy 2: Community API Fallback (codechef-api)
+  // Strategy 2: Context.dev structured JSON extraction (handles anti-bot/JS rendering)
+  const extracted = await scrapeStructuredJson({
+    url: directUrl,
+    schema: CODECHEF_PROFILE_SCHEMA,
+    instructions:
+      'Extract CodeChef rating, star rating (e.g. "3★"), globalRank, problemsSolved (fully solved count), and highestRating from this CodeChef user profile. Return null for any field not visible on the page.',
+  });
+
+  if (extracted && (extracted.rating !== null || extracted.problemsSolved !== null)) {
+    const ratingVal = Number(extracted.rating) || 0;
+    const rawStars = extracted.stars ? String(extracted.stars).trim() : '';
+    const stars = rawStars ? (rawStars.includes('★') ? rawStars : `${rawStars}★`) : '1★';
+    const result = {
+      rating: ratingVal,
+      stars,
+      globalRank: Number(extracted.globalRank) || 0,
+      problemsSolved: Number(extracted.problemsSolved) || 0,
+      highestRating: Number(extracted.highestRating || ratingVal) || 0,
+      username: user,
+    };
+    appCache.set(cacheKey, result, CACHE_TTL.PROFILE_MS);
+    return result;
+  }
+
+  // Strategy 3: Community API Fallback (codechef-api)
   const apiUrl = `https://codechef-api.vercel.app/handle/${encodeURIComponent(user)}`;
   try {
     const res = await httpClient.get(apiUrl);

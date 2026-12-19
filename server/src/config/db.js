@@ -43,6 +43,7 @@ const connectDB = async () => {
       return mongooseInstance;
     })
     .catch((error) => {
+      cached.promise = null;
       if (!cached.errorLogged) {
         console.error(
           `MongoDB connection failed: ${error.message}. Please check MONGO_URI in server/.env, Atlas Network Access (IP whitelist), and credentials.`

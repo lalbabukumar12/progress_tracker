@@ -1,5 +1,7 @@
 # Progress Tracker
 
+**Live Demo:** [https://progress-tracker-app-xd0u.onrender.com/](https://progress-tracker-app-xd0u.onrender.com/)
+
 **Progress Tracker** is a full-stack web application built for students, coding clubs, and colleges to monitor, benchmark, and grow their competitive programming and open-source development skills in one unified workspace.
 
 Instead of switching across multiple coding platforms to track progress, Progress Tracker aggregates live statistics, contest ratings, problem-solving breakdowns, and repository metrics from **LeetCode**, **Codeforces**, **GeeksforGeeks**, **CodeChef**, and **GitHub**. It normalizes activity across all five platforms into a standardized **Composite Score (0–100)**, powers college-level and global leaderboards, enables head-to-head student comparisons, and provides an integrated **Contest Calendar**, **Real-Time Community Chat**, and **Online Code IDE**.

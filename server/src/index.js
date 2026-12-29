@@ -54,7 +54,6 @@ const publicCache = (maxAgeSeconds = 60) => (req, res, next) => {
 // CORS configuration
 const allowedOrigins = [
   'http://localhost:5173',
-  'https://progress-tracker-ik5n.vercel.app',
   ...(process.env.CLIENT_URL || '')
     .split(',')
     .map((o) => o.trim())

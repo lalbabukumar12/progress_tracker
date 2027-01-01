@@ -9,7 +9,7 @@ const { protect } = require('../middleware/authMiddleware');
 
 const router = express.Router();
 function disconnectUser(req, id) {
-  const io = req.app.get('io');
+  const io = require('../socket').getSocketServer();
   if (!io) return;
   for (const socket of io.sockets.sockets.values()) {
     if (String(socket.user?._id) === String(id)) socket.disconnect(true);

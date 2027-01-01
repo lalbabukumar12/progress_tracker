@@ -3,6 +3,8 @@ const jwt = require('jsonwebtoken');
 const User = require('./models/User');
 const ChatMessage = require('./models/ChatMessage');
 
+let activeSocketServer;
+
 /**
  * Initialize and configure Socket.IO server
  * @param {import('http').Server} httpServer
@@ -112,9 +114,11 @@ const initSocketServer = (httpServer) => {
     });
   });
 
+  activeSocketServer = io;
   return io;
 };
 
 module.exports = {
   initSocketServer,
+  getSocketServer: () => activeSocketServer,
 };

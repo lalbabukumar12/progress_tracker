@@ -8,7 +8,7 @@ const LANGUAGES = {
   java: { slug: 'java', filename: 'Main.java' },
 };
 
-async function runFallback(language, code, stdin) {
+async function runFallback(language, code, stdin, primaryFailure) {
   const compiler = { python: 'cpython-3.12.16', 'c++': 'gcc-13.2.0', java: 'openjdk-jdk-21+35' }[language];
   const payload = { compiler, code, stdin, save: false };
   if (language === 'java') {
@@ -28,8 +28,9 @@ async function runFallback(language, code, stdin) {
       status: String(data.status) === '0' ? 'Accepted' : data.compiler_error ? 'Compilation Error' : 'Runtime Error',
       time: '—', memory: '—',
     };
-  } catch {
-    return { stdout: '', stderr: 'Compiler service unavailable or rate-limited. Please try again later.', status: 'Error', time: '—', memory: '—' };
+  } catch (err) {
+    const fallbackFailure = err.response?.status || err.code || 'unavailable';
+    return { stdout: '', stderr: 'Compiler services unavailable (CodeCompiler: ' + primaryFailure + ', Wandbox: ' + fallbackFailure + '). Please try again later.', status: 'Error', time: '—', memory: '—' };
   }
 }
 
@@ -37,6 +38,7 @@ async function executeCode({ language, code, stdin = '' }) {
   const lang = typeof language === 'string' && LANGUAGES[language.toLowerCase().trim()];
   if (!lang) return { stdout: '', stderr: 'Unsupported language', status: 'Error', time: '—', memory: '—' };
   const input = typeof stdin === 'string' ? stdin : '';
+  let failure = 'unavailable';
   try {
     const { data } = await axios.post('https://codecompiler.forgesparse.com/api/run', {
       language: lang.slug, version: 'default',
@@ -50,10 +52,11 @@ async function executeCode({ language, code, stdin = '' }) {
         time: '—', memory: '—',
       };
     }
-  } catch {
-    // The free service can be unavailable or rate-limited.
+    failure = 'service error';
+  } catch (err) {
+    failure = err.response?.status || err.code || 'unavailable';
   }
-  return runFallback(lang.slug, code, input);
+  return runFallback(lang.slug, code, input, failure);
 }
 
 module.exports = { executeCode };

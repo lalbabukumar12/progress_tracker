@@ -46,11 +46,12 @@ const initSocketServer = (httpServer) => {
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
       const user = await User.findById(decoded.id).select('-password');
 
-      if (!user) {
+      if (!user || user.disabled || (decoded.v || 0) !== (user.tokenVersion || 0)) {
         return next(new Error('Authentication error: User not found'));
       }
 
       socket.user = user;
+      socket.tokenVersion = decoded.v || 0;
       next();
     } catch (err) {
       return next(new Error(`Authentication error: ${err.message}`));
@@ -74,6 +75,12 @@ const initSocketServer = (httpServer) => {
     // Handle incoming chat messages
     socket.on('send_message', async (data, callback) => {
       try {
+        const current = await User.findById(socket.user._id).select('disabled tokenVersion');
+        if (!current || current.disabled || (current.tokenVersion || 0) !== socket.tokenVersion) {
+          if (typeof callback === 'function') callback({ error: 'Account unavailable' });
+          socket.disconnect(true);
+          return;
+        }
         const text = typeof data === 'string' ? data : data?.message;
         const targetRoom = data?.room || defaultRoom;
 

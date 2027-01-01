@@ -22,6 +22,8 @@ const userSchema = new mongoose.Schema(
       required: [true, 'Password is required'],
       minlength: 6,
     },
+    disabled: { type: Boolean, default: false },
+    tokenVersion: { type: Number, default: 0 },
     isAdmin: {
       type: Boolean,
       default: false,

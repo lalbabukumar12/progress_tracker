@@ -16,6 +16,9 @@ const protect = async (req, res, next) => {
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
       req.user = await User.findById(decoded.id).select('-password');
+      if (!req.user || req.user.disabled || (decoded.v || 0) !== (req.user.tokenVersion || 0)) {
+        return res.status(401).json({ message: 'Account unavailable or session expired' });
+      }
       return next();
     } catch (error) {
       console.error('JWT verification error:', error.message);

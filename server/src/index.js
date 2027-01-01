@@ -10,6 +10,8 @@ const mongoose = require('mongoose');
 const connectDB = require('./config/db');
 const studentRoutes = require('./routes/studentRoutes');
 const authRoutes = require('./routes/authRoutes');
+const adminRoutes = require('./routes/adminRoutes');
+const bootstrapAdmin = require('./config/bootstrapAdmin');
 const contestRoutes = require('./routes/contestRoutes');
 const chatRoutes = require('./routes/chatRoutes');
 const { initSocketServer } = require('./socket');
@@ -26,7 +28,7 @@ if (!process.env.JWT_SECRET) {
 }
 
 // Connect to MongoDB once at startup
-connectDB();
+connectDB().then(async (connection) => { if (connection) await bootstrapAdmin(); }).catch(() => console.error('Admin bootstrap failed.'));
 
 const app = express();
 const server = http.createServer(app);
@@ -111,6 +113,7 @@ app.get('/api/health', (req, res) => {
 
 // API Routes
 app.use('/api/auth', authRoutes);
+app.use('/api/admin', adminRoutes);
 app.use('/api/students', publicCache(60), studentRoutes);
 app.get('/api/leaderboard', publicCache(60), getAllStudents);
 app.use('/api/contests', publicCache(300), contestRoutes);
@@ -154,7 +157,7 @@ const PORT = process.env.PORT || 5000;
 
 if (require.main === module) {
   try {
-    initSocketServer(server);
+    app.set('io', initSocketServer(server));
   } catch (err) {
     console.warn('Socket.IO initialization skipped or failed:', err.message);
   }

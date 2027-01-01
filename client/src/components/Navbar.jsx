@@ -147,6 +147,8 @@ export default function Navbar() {
             </NavLink>
           )}
 
+          {user?.isAdmin && <NavLink to="/admin" className="text-[#7C4DFF] font-semibold">Admin</NavLink>}
+
           {/* User Status, Theme Switcher & Auth */}
           <div className="flex items-center gap-3 pl-4 border-l border-[#E0D4F7]">
             <ThemeSwitcher />
@@ -239,6 +241,7 @@ export default function Navbar() {
             </NavLink>
           )}
 
+          {user?.isAdmin && <NavLink to="/admin" onClick={() => setMobileMenuOpen(false)} className="text-[#7C4DFF] font-semibold">Admin</NavLink>}
           <div className="pt-3 border-t border-[#E0D4F7] flex items-center justify-between">
             <div className="flex items-center gap-2">
               <span className="text-xs text-[#8A7FA3] font-medium">Theme:</span>

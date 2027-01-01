@@ -13,6 +13,7 @@ const Contests = lazy(() => import('./pages/Contests'));
 const Chat = lazy(() => import('./pages/Chat'));
 const IDE = lazy(() => import('./pages/IDE'));
 const Login = lazy(() => import('./pages/Login'));
+const Admin = lazy(() => import('./pages/Admin'));
 const Profile = lazy(() => import('./pages/Profile'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 
@@ -58,6 +59,7 @@ function App() {
                 <Route path="/chat" element={<Chat />} />
                 <Route path="/dashboard/:studentId" element={<Dashboard />} />
                 <Route path="/ide" element={<IDE />} />
+                <Route path="/admin" element={<Admin />} />
                 <Route path="/profile" element={<Profile />} />
                 <Route path="/login" element={<Login />} />
                 <Route path="*" element={<NotFound />} />

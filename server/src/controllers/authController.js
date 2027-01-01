@@ -8,7 +8,7 @@ const generateToken = (user) => {
     throw new Error('JWT_SECRET is not configured in environment variables');
   }
   return jwt.sign(
-    { id: user._id },
+    { id: user._id, v: user.tokenVersion || 0 },
     process.env.JWT_SECRET,
     { expiresIn: '30d' }
   );
@@ -24,6 +24,9 @@ const registerUser = async (req, res) => {
     if (!username || !email || !password) {
       return res.status(400).json({ message: 'Username, email, and password are required' });
     }
+
+    if ([username, email].some(value => typeof value !== 'string') || typeof password !== 'string') return res.status(400).json({ message: 'Invalid account details' });
+    if ([username, email].some(value => value.trim().toLowerCase() === 'admin')) return res.status(400).json({ message: 'Username is reserved' });
 
     if (password.length < 6) {
       return res.status(400).json({ message: 'Password must be at least 6 characters' });
@@ -77,6 +80,7 @@ const registerUser = async (req, res) => {
           id: user._id,
           username: user.username,
           email: user.email,
+          isAdmin: !!user.isAdmin,
         },
       });
     } else {
@@ -105,7 +109,7 @@ const loginUser = async (req, res) => {
       $or: [{ email: identifier }, { username: identifier }],
     });
 
-    if (user && (await user.matchPassword(password))) {
+    if (user && !user.disabled && (await user.matchPassword(password))) {
       const token = generateToken(user);
       res.status(200).json({
         token,
@@ -113,6 +117,7 @@ const loginUser = async (req, res) => {
           id: user._id,
           username: user.username,
           email: user.email,
+          isAdmin: !!user.isAdmin,
         },
       });
     } else {

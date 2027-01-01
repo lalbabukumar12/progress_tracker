@@ -104,7 +104,7 @@ export default function IDE() {
             Online Code IDE
           </h1>
           <p className="text-[#8A7FA3] text-sm mt-1">
-            Run Python, C++, and Java using the free CodeCompiler service. Code and input may be sent to CodeCompiler or Wandbox. Avoid including secrets.
+            Run Python, C++, and Java using the OnlineCompiler. Code and input are sent to the external service. Avoid including secrets.
           </p>
         </div>
 

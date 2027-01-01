@@ -1,62 +1,41 @@
 const axios = require('axios');
 
-const LANGUAGES = {
-  python: { slug: 'python', filename: 'main.py' },
-  py: { slug: 'python', filename: 'main.py' },
-  cpp: { slug: 'c++', filename: 'main.cpp' },
-  'c++': { slug: 'c++', filename: 'main.cpp' },
-  java: { slug: 'java', filename: 'Main.java' },
+const COMPILERS = {
+  python: 'python-3.14', py: 'python-3.14',
+  cpp: 'g++-15', 'c++': 'g++-15', java: 'openjdk-25',
 };
 
-async function runFallback(language, code, stdin, primaryFailure) {
-  const compiler = { python: 'cpython-3.12.16', 'c++': 'gcc-13.2.0', java: 'openjdk-jdk-21+35' }[language];
-  const payload = { compiler, code, stdin, save: false };
-  if (language === 'java') {
-    if (/^\s*package\s+/m.test(code)) {
-      return { stdout: '', stderr: 'Package declarations are not supported by the fallback compiler.', status: 'Compilation Error', time: '—', memory: '—' };
-    }
-    const name = code.match(/\bpublic\s+(?:final\s+)?class\s+([A-Za-z_$][\w$]*)/)?.[1]
-      || code.match(/\bclass\s+([A-Za-z_$][\w$]*)/)?.[1] || 'Main';
-    payload.code = 'public class prog { public static void main(String[] args) throws Exception { ' + name + '.main(args); } }';
-    payload.codes = [{ file: name + '.java', code }];
+async function executeCode({ language, code, stdin = '' }) {
+  const compiler = typeof language === 'string' && COMPILERS[language.toLowerCase().trim()];
+  const empty = { stdout: '', stderr: '', status: 'Error', time: '—', memory: '—' };
+  if (!compiler) return { ...empty, stderr: 'Unsupported language' };
+  const key = process.env.ONLINECOMPILER_API_KEY?.trim();
+  const url = key
+    ? 'https://api.onlinecompiler.io/api/run-code-sync/'
+    : 'https://api.onlinecompiler.io/api/guest/run-code/';
+  const input = typeof stdin === 'string' ? stdin : '';
+  if (!key && Buffer.byteLength(input, 'utf8') > 65536) {
+    return { ...empty, stderr: 'Guest compiler input is limited to 64 KB.' };
   }
   try {
-    const { data } = await axios.post('https://wandbox.org/api/compile.json', payload, { timeout: 30000, maxContentLength: 2 * 1024 * 1024 });
+    const { data } = await axios.post(url, { compiler, code, input }, {
+      headers: key ? { Authorization: key } : {},
+      timeout: 40000, maxContentLength: 2 * 1024 * 1024,
+    });
+    const success = data.status === 'success' && data.exit_code === 0;
     return {
-      stdout: data.program_output || '',
-      stderr: data.compiler_error || data.program_error || '',
-      status: String(data.status) === '0' ? 'Accepted' : data.compiler_error ? 'Compilation Error' : 'Runtime Error',
-      time: '—', memory: '—',
+      stdout: success ? (data.output || '') : '',
+      stderr: success ? (data.error || '') : (data.error || data.output || 'Program failed'),
+      status: success ? 'Accepted' : data.status === 'compile_error' ? 'Compilation Error' : 'Runtime Error',
+      time: data.time ? data.time + ' s' : '—',
+      memory: data.memory ? data.memory + ' KB' : '—',
     };
   } catch (err) {
-    const fallbackFailure = err.response?.status || err.code || 'unavailable';
-    return { stdout: '', stderr: 'Compiler services unavailable (CodeCompiler: ' + primaryFailure + ', Wandbox: ' + fallbackFailure + '). Please try again later.', status: 'Error', time: '—', memory: '—' };
+    const status = err.response?.status;
+    return { ...empty, stderr: status === 429
+      ? 'Free compiler limit reached. Try later or configure an OnlineCompiler API key.'
+      : 'Compiler service unavailable' + (status ? ' (HTTP ' + status + ')' : '') + '. Please try again later.' };
   }
-}
-
-async function executeCode({ language, code, stdin = '' }) {
-  const lang = typeof language === 'string' && LANGUAGES[language.toLowerCase().trim()];
-  if (!lang) return { stdout: '', stderr: 'Unsupported language', status: 'Error', time: '—', memory: '—' };
-  const input = typeof stdin === 'string' ? stdin : '';
-  let failure = 'unavailable';
-  try {
-    const { data } = await axios.post('https://codecompiler.forgesparse.com/api/run', {
-      language: lang.slug, version: 'default',
-      files: [{ name: lang.filename, content: code }], stdin: input,
-    }, { timeout: 30000, maxContentLength: 2 * 1024 * 1024 });
-    if (data.code === 0 || data.code === 1) {
-      return {
-        stdout: typeof data.stdout === 'string' ? data.stdout : '',
-        stderr: typeof data.stderr === 'string' && data.stderr ? data.stderr : data.code === 1 ? (data.error || 'Program failed') : '',
-        status: data.code === 0 && !data.error ? 'Accepted' : data.error === 'Compilation Error' ? 'Compilation Error' : 'Runtime Error',
-        time: '—', memory: '—',
-      };
-    }
-    failure = 'service error';
-  } catch (err) {
-    failure = err.response?.status || err.code || 'unavailable';
-  }
-  return runFallback(lang.slug, code, input, failure);
 }
 
 module.exports = { executeCode };

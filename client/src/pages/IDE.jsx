@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import Editor from '@monaco-editor/react';
 import toast from 'react-hot-toast';
 import { useTheme } from '../context/ThemeContext';
 import { API_BASE_URL } from '../config/api';
@@ -153,27 +152,32 @@ export default function IDE() {
 
       {/* Editor & Input Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Monaco Code Editor (2 Columns) */}
+        {/* Code editor */}
         <div className="lg:col-span-2 bg-white border border-[#E0D4F7] rounded-2xl overflow-hidden shadow-sm flex flex-col">
           <div className="bg-[#FAF8FE] px-4 py-3 border-b border-[#E0D4F7] flex items-center justify-between text-xs font-mono text-[#8A7FA3]">
             <span className="text-[#2B2438] font-semibold">main.{language === 'python' ? 'py' : language === 'cpp' ? 'cpp' : 'java'}</span>
-            <span>Monaco Editor</span>
+            <span>Code Editor</span>
           </div>
           <div className="flex-1 min-h-[380px]">
-            <Editor
-              height="400px"
-              language={language === 'cpp' ? 'cpp' : language === 'python' ? 'python' : 'java'}
-              theme={theme === 'light' ? 'vs' : 'vs-dark'}
-              value={code}
-              onChange={(value) => setCode(value || '')}
-              options={{
-                fontSize: 14,
-                minimap: { enabled: false },
-                scrollBeyondLastLine: false,
-                automaticLayout: true,
-                padding: { top: 12, bottom: 12 },
-              }}
-            />
+              <textarea
+                aria-label="Source code"
+                value={code}
+                onChange={e => setCode(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key !== 'Tab') return;
+                  e.preventDefault();
+                  const field = e.currentTarget;
+                  const start = field.selectionStart;
+                  const end = field.selectionEnd;
+                  setCode(prev => prev.slice(0, start) + '    ' + prev.slice(end));
+                  requestAnimationFrame(() => { field.selectionStart = field.selectionEnd = start + 4; });
+                }}
+                spellCheck={false}
+                autoCapitalize="off"
+                autoCorrect="off"
+                wrap="off"
+                className={'block w-full h-[400px] resize-y p-4 font-mono text-sm leading-6 outline-none ' + (theme === 'light' ? 'bg-white text-[#2B2438]' : 'bg-[#20202b] text-[#f3effb]')}
+              />
           </div>
         </div>
 

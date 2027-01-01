@@ -85,4 +85,22 @@ router.delete('/users/:id', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+router.delete('/chat', async (req, res, next) => {
+  try {
+    const result = await ChatMessage.deleteMany({ room: 'general' });
+    require('../socket').getSocketServer()?.to('general').emit('chat_cleared', { room: 'general' });
+    res.json({ message: 'General chat cleared', deleted: result.deletedCount });
+  } catch (err) { next(err); }
+});
+
+router.delete('/chat/:id', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid message ID' });
+    const message = await ChatMessage.findOneAndDelete({ _id: req.params.id, room: 'general' });
+    if (!message) return res.status(404).json({ message: 'Message not found' });
+    require('../socket').getSocketServer()?.to('general').emit('chat_deleted', { id: String(message._id) });
+    res.json({ message: 'Message deleted' });
+  } catch (err) { next(err); }
+});
+
 module.exports = router;

@@ -1,4 +1,4 @@
-const { executeCode } = require('../services/judge0Service');
+const { executeCode } = require('../services/freeCompilerService');
 
 // @desc    Execute code using Judge0 API
 // @route   POST /api/execute
@@ -9,6 +9,10 @@ const handleCodeExecution = async (req, res) => {
 
     if (!code || typeof code !== 'string') {
       return res.status(400).json({ message: 'Source code is required' });
+    }
+
+    if (code.length > 100000 || (stdin != null && (typeof stdin !== 'string' || stdin.length > 100000))) {
+      return res.status(400).json({ message: 'Code and input must be text under 100,000 characters' });
     }
 
     if (!language) {

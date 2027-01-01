@@ -85,6 +85,13 @@ export default function Chat() {
       }
     });
 
+    socket.on('chat_deleted', ({ id }) => {
+      setMessages(prev => prev.filter(msg => msg._id !== id));
+    });
+    socket.on('chat_cleared', ({ room }) => {
+      if (room === 'general') setMessages([]);
+    });
+
     socket.on('new_message', (newMsg) => {
       setMessages((prev) => [...prev, newMsg]);
       setTimeout(() => scrollToBottom(true), 50);
@@ -94,6 +101,21 @@ export default function Chat() {
       socket.disconnect();
     };
   }, []);
+
+  const moderateChat = async (id) => {
+    const prompt = id ? 'Permanently delete this message?' : 'Permanently clear all messages in general chat?';
+    if (!window.confirm(prompt)) return;
+    try {
+      const res = await fetch(API_BASE_URL + '/api/admin/chat' + (id ? '/' + id : ''), {
+        method: 'DELETE',
+        headers: { Authorization: 'Bearer ' + (localStorage.getItem('token') || '') },
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || 'Chat moderation failed');
+      setMessages(prev => id ? prev.filter(msg => msg._id !== id) : []);
+      toast.success(id ? 'Message deleted' : 'Chat cleared');
+    } catch (err) { toast.error(err.message); }
+  };
 
   // Handle message sending
   const handleSendMessage = (e) => {
@@ -177,6 +199,8 @@ export default function Chat() {
           </div>
         </div>
 
+        {currentUser.isAdmin && <button className="text-xs text-red-700 border border-red-300 rounded-lg px-3 py-2" onClick={() => moderateChat()}>Clear chat</button>}
+
         {/* Live Presence & Status */}
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#FAF8FE] border border-[#E0D4F7] text-xs font-semibold">
@@ -236,6 +260,8 @@ export default function Chat() {
                   <p className="text-xs md:text-sm leading-relaxed whitespace-pre-wrap break-words">
                     {msg.message}
                   </p>
+
+                  {currentUser.isAdmin && <button className="text-[11px] underline" onClick={() => moderateChat(msg._id)}>Delete message</button>}
 
                   <div
                     className={`text-[10px] font-mono text-right ${

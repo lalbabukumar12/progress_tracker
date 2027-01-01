@@ -105,7 +105,7 @@ export default function IDE() {
             Online Code IDE
           </h1>
           <p className="text-[#8A7FA3] text-sm mt-1">
-            Run Python, C++, and Java in an external sandbox. Code and input are sent to the configured provider. Avoid including secrets.
+            Write, compile, and execute Python, C++, and Java code using Judge0 sandbox.
           </p>
         </div>
 
@@ -217,7 +217,7 @@ export default function IDE() {
         {executing && (
           <div className="bg-[#FAF8FE] p-6 rounded-xl border border-[#E0D4F7] text-[#8A7FA3] text-xs font-mono flex items-center gap-3">
             <span className="w-2.5 h-2.5 bg-[#7C4DFF] rounded-full animate-ping" />
-            Executing code in the sandbox...
+            Executing code in Judge0 container sandbox...
           </div>
         )}
 

@@ -1,83 +1,89 @@
 const axios = require('axios');
 
-const LANGUAGE_MAP = { python: 71, py: 71, cpp: 54, 'c++': 54, java: 62 };
-const WANDBOX_COMPILERS = {
-  python: 'cpython-3.12.16',
-  py: 'cpython-3.12.16',
-  cpp: 'gcc-13.2.0',
-  'c++': 'gcc-13.2.0',
-  java: 'openjdk-jdk-21+35',
+const LANGUAGE_MAP = {
+  python: 71,   // Python (3.8.1)
+  py: 71,
+  cpp: 54,      // C++ (GCC 9.2.0)
+  'c++': 54,
+  java: 62,     // Java (OpenJDK 13.0.1)
 };
 
-// Wandbox names the primary Java file prog.java. Compile the user's original
-// file alongside a small launcher so public class names such as Main work.
-function buildWandboxPayload(language, code, stdin = '') {
-  const compiler = WANDBOX_COMPILERS[language];
-  if (!compiler) throw new Error('Unsupported programming language');
-  const payload = { compiler, code, stdin, save: false };
-  if (language !== 'java') return payload;
+/**
+ * Execute code using Judge0 API
+ * @param {Object} params
+ * @param {string} params.language - 'python', 'cpp', or 'java'
+ * @param {string} params.code - source code string
+ * @param {string} [params.stdin] - input string
+ * @returns {Promise<Object>} Execution result object
+ */
+const executeCode = async ({ language, code, stdin = '' }) => {
+  const langKey = (language || '').toLowerCase().trim();
+  const languageId = LANGUAGE_MAP[langKey] || 71;
 
-  const clean = code.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');
-  const className = clean.match(/\bpublic\s+(?:(?:final|abstract|sealed|non-sealed)\s+)*class\s+([\w$]+)/)?.[1]
-    || clean.match(/\bclass\s+(Main)\b/)?.[1]
-    || clean.match(/\bclass\s+([\w$]+)/)?.[1];
-  if (!className) throw new Error('Java code must contain a class with a main method');
-  const packageName = clean.match(/^\s*package\s+([\w.]+)\s*;/m)?.[1] || '';
-  if (className === 'prog' && !packageName) return payload;
-  const qualifiedName = packageName ? packageName + '.' + className : className;
-  const file = (packageName ? packageName.replace(/\./g, '/') + '/' : '') + className + '.java';
-  payload.code = 'class prog { public static void main(String[] args) throws Exception { '
-    + qualifiedName + '.main(args); } }';
-  payload.codes = [{ file, code }];
-  return payload;
-}
+  const payload = {
+    language_id: languageId,
+    source_code: code,
+    stdin: stdin || '',
+  };
 
-function failure(message) {
-  return { stdout: '', stderr: message, status: 'Error', time: '0 s', memory: '0 KB' };
-}
+  const rapidApiKey = process.env.RAPIDAPI_KEY ? process.env.RAPIDAPI_KEY.trim() : '';
 
-async function executeCode({ language, code, stdin = '' }) {
-  const lang = String(language || '').toLowerCase().trim();
-  if (!Object.hasOwn(LANGUAGE_MAP, lang)) return failure('Unsupported programming language');
-  const key = (process.env.RAPIDAPI_KEY || '').trim();
+  let apiUrl = 'https://judge0-ce.p.rapidapi.com/submissions?base64_encoded=false&wait=true';
+  const headers = {
+    'Content-Type': 'application/json',
+  };
+
+  if (rapidApiKey) {
+    headers['x-rapidapi-host'] = 'judge0-ce.p.rapidapi.com';
+    headers['x-rapidapi-key'] = rapidApiKey;
+  } else {
+    // Open community Judge0 instance fallback
+    apiUrl = 'https://ce.judge0.com/submissions?base64_encoded=false&wait=true';
+  }
+
   try {
-    if (key && process.env.CODE_RUNNER !== 'wandbox') {
-      const { data } = await axios.post(
-        'https://judge0-ce.p.rapidapi.com/submissions?base64_encoded=false&wait=true',
-        { language_id: LANGUAGE_MAP[lang], source_code: code, stdin: stdin || '' },
-        { headers: { 'Content-Type': 'application/json', 'x-rapidapi-host': 'judge0-ce.p.rapidapi.com', 'x-rapidapi-key': key }, timeout: 20000, maxContentLength: 1024 * 1024 }
-      );
-      return {
-        stdout: data.stdout || '',
-        stderr: data.stderr || data.compile_output || '',
-        status: data.status?.description || 'Executed',
-        time: data.time ? data.time + ' s' : '0 s',
-        memory: data.memory ? data.memory + ' KB' : '0 KB',
-      };
-    }
+    const response = await axios.post(apiUrl, payload, { headers, timeout: 15000 });
+    const data = response.data;
 
-    const payload = buildWandboxPayload(lang, code, stdin || '');
-    const { data } = await axios.post('https://wandbox.org/api/compile.json', payload, {
-      headers: { 'Content-Type': 'application/json' },
-      timeout: 30000,
-      maxContentLength: 1024 * 1024,
-    });
-    const compileError = data.compiler_error || '';
-    const runtimeError = data.program_error || '';
-    const accepted = String(data.status) === '0';
     return {
-      stdout: data.program_output || '',
-      stderr: [compileError, runtimeError].filter(Boolean).join('\n'),
-      status: accepted ? 'Accepted' : compileError ? 'Compilation Error' : 'Runtime Error',
-      time: '—',
-      memory: '—',
+      stdout: data.stdout || '',
+      stderr: data.stderr || data.compile_output || '',
+      status: data.status?.description || 'Executed',
+      time: data.time ? `${data.time} s` : '0 s',
+      memory: data.memory ? `${data.memory} KB` : '0 KB',
     };
   } catch (error) {
-    if (!error.isAxiosError) return failure(error.message || 'Invalid code submission');
-    const status = error.response?.status;
-    if (status === 429) return failure('The code sandbox is busy. Please try again later.');
-    return failure('The code sandbox is unavailable. Please try again later.');
-  }
-}
+    console.error('Judge0 execution error:', error.response?.data || error.message);
+    
+    // Attempt open community fallback if primary fails
+    if (rapidApiKey) {
+      try {
+        const fallbackRes = await axios.post(
+          'https://ce.judge0.com/submissions?base64_encoded=false&wait=true',
+          payload,
+          { headers: { 'Content-Type': 'application/json' }, timeout: 15000 }
+        );
+        const data = fallbackRes.data;
+        return {
+          stdout: data.stdout || '',
+          stderr: data.stderr || data.compile_output || '',
+          status: data.status?.description || 'Executed',
+          time: data.time ? `${data.time} s` : '0 s',
+          memory: data.memory ? `${data.memory} KB` : '0 KB',
+        };
+      } catch (fallbackErr) {
+        console.error('Judge0 fallback error:', fallbackErr.message);
+      }
+    }
 
-module.exports = { executeCode, LANGUAGE_MAP, buildWandboxPayload };
+    return {
+      stdout: '',
+      stderr: error.response?.data?.message || error.message || 'Execution error',
+      status: 'Error',
+      time: '0 s',
+      memory: '0 KB',
+    };
+  }
+};
+
+module.exports = { executeCode, LANGUAGE_MAP };
